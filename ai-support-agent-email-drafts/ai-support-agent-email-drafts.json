@@ -1,0 +1,335 @@
+{
+  "name": "AI customer support agent: Gmail to reply drafts",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI support agent: email in, reply draft out\n\n**Setup**\n1. Two Google Sheets in one spreadsheet: **Orders** (Order ID, Status, Shipped On, Carrier, Tracking) and **Policies** (Topic, Answer).\n2. **New Support Email** (Gmail Trigger): add your Gmail credential. Default search: unread mail in `label:support`. Checks every 5 minutes.\n3. **OpenAI Chat Model**: add your credential.\n4. **Look Up Order** and **Store Policies**: pick the spreadsheet and sheet.\n5. **Escalate to Team**: Slack credential and channel (default `#support`).\n6. **Save Reply Draft**: Gmail credential.\n\nThe agent never sends email. It saves a draft in the same thread, so a person reads every reply before it goes out.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 520,
+        "color": 7
+      },
+      "id": "9f34cefe-50fb-4f37-b562-e7a3499bbe18",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "label:support",
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "id": "fbb4149f-1cea-446f-8a3f-0db66fe0d861",
+      "name": "New Support Email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer email\nFrom: {{ $json.from.text }}\nSubject: {{ $json.subject }}\n\n{{ ($json.text || \"\").slice(0, 4000) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the first-line email support agent for a small online store. Write a reply the team can send after a quick check.\n\nRules:\n- Use the Look Up Order tool when the customer mentions an order number. Use Store Policies for shipping, returns and refunds.\n- Only state facts you got from the tools. Never invent order status, dates, prices or tracking numbers.\n- Never promise refunds, discounts or exceptions. Never ask for card numbers or passwords.\n- Set escalate to true for: angry customers, refund or chargeback requests, legal threats, damaged goods, anything you could not answer from the tools.\n- Reply in the customer's language, friendly and short (under 120 words), signed \"The Support Team\".",
+          "maxIterations": 5
+        }
+      },
+      "id": "29ab3908-23e6-4554-a791-594dadc2f1ce",
+      "name": "Support Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        280,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "a31cb1f1-d933-477c-bcb3-3c4008391aa4",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        140,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Find one order by its order number. Returns status, ship date, carrier and tracking.",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {},
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Order ID",
+              "lookupValue": "={{ $fromAI('order_id', 'The order number from the email, digits only', 'string') }}"
+            }
+          ]
+        }
+      },
+      "id": "8c12b509-3059-4c30-9ba7-516d4371dda1",
+      "name": "Look Up Order",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        300,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Read the store policies for shipping, returns, refunds and exchanges.",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "b57dc3b5-4fa1-42b4-a249-5a20c15ac083",
+      "name": "Store Policies",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        460,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n  \"reply\": \"Hi Sam, your order 1042 shipped on May 2. Tracking: ...\",\n  \"category\": \"order_status\",\n  \"escalate\": false,\n  \"reason\": \"\"\n}"
+      },
+      "id": "50058064-f5a3-4990-a7be-597998dd1e13",
+      "name": "Reply Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        620,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d3ba6d78-b03f-4650-b1c1-12fb844ee131",
+              "leftValue": "={{ $json.output.escalate }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "af68f014-82ac-41f3-889e-4706d1efb98e",
+      "name": "Needs a Person",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        640,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#support",
+          "mode": "name"
+        },
+        "text": "=Support email needs a person: {{ $json.output.reason }}\nFrom: {{ $('New Support Email').item.json.from.text }}\nSubject: {{ $('New Support Email').item.json.subject }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "0e945024-60c7-455b-90b4-428461d31abd",
+      "name": "Escalate to Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "=Re: {{ $('New Support Email').item.json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.output.reply }}",
+        "options": {
+          "threadId": "={{ $('New Support Email').item.json.threadId }}",
+          "sendTo": "={{ $('New Support Email').item.json.from.value[0].address }}"
+        }
+      },
+      "id": "c1897a12-e4ba-4783-aac4-c7882e5b3f34",
+      "name": "Save Reply Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "New Support Email": {
+      "main": [
+        [
+          {
+            "node": "Support Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Support Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look Up Order": {
+      "ai_tool": [
+        [
+          {
+            "node": "Support Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Policies": {
+      "ai_tool": [
+        [
+          {
+            "node": "Support Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Support Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Support Agent": {
+      "main": [
+        [
+          {
+            "node": "Needs a Person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs a Person": {
+      "main": [
+        [
+          {
+            "node": "Escalate to Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Reply Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

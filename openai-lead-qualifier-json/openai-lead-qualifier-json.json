@@ -1,0 +1,261 @@
+{
+  "name": "OpenAI: score website leads with a JSON Schema answer",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lead qualifier with OpenAI (structured JSON)\n\n**Setup (about 10 minutes)**\n1. **OpenAI credential**: API key from your OpenAI account (a funded account, or you get \"insufficient quota\"). Organization ID only if you belong to several organizations.\n2. **Score Lead** uses Message a Model. Pick a model from the list (the list comes from your key).\n3. Output Format is **JSON Schema** (strict), so the answer is always score, category, reason. Maximum Number of Tokens is set to 300: if you add it yourself, the default is only 16.\n4. **Hot Lead?** sends a Slack alert for a score of 8 or more. Channel default `#sales`.\n5. **New Lead** is a Webhook (POST) with `name, email, company, message`.\n\nDo not send data you are not allowed to share with OpenAI.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 580,
+        "color": 7
+      },
+      "id": "4a273fb8-e021-4a48-8cd7-91b18f7018e1",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -640
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "openai-lead",
+        "options": {}
+      },
+      "id": "4668ec95-09ec-42a3-b097-a73bcf92a67d",
+      "name": "New Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "d0c5acc0-88d7-454c-a205-9572d17c8032"
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "response",
+        "modelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "responses": {
+          "values": [
+            {
+              "type": "text",
+              "role": "system",
+              "content": "You score inbound leads for [Business name], a [type of business]. Score 1 to 10: 8 to 10 = hot (clear need, budget or deadline), 4 to 7 = warm, 1 to 3 = cold or spam. Use only what the lead wrote. Never invent details."
+            },
+            {
+              "type": "text",
+              "role": "user",
+              "content": "=Name: {{ $json.body.name }}\nCompany: {{ $json.body.company }}\nMessage: {{ $json.body.message }}"
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {
+          "maxTokens": 300,
+          "textFormat": {
+            "textOptions": [
+              {
+                "type": "json_schema",
+                "name": "lead_score",
+                "schema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"score\": { \"type\": \"number\", \"description\": \"Lead score from 1 to 10\" },\n    \"category\": { \"type\": \"string\", \"enum\": [\"hot\", \"warm\", \"cold\"] },\n    \"reason\": { \"type\": \"string\", \"description\": \"One sentence why\" }\n  },\n  \"additionalProperties\": false,\n  \"required\": [\"score\", \"category\", \"reason\"]\n}",
+                "strict": true
+              }
+            ]
+          }
+        }
+      },
+      "id": "a128d8fe-09ad-4f45-98bb-b65ba2836fce",
+      "name": "Score Lead",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dedfcf71-90c9-43c0-a217-af3de87fea18",
+              "name": "name",
+              "value": "={{ $('New Lead').item.json.body.name }}",
+              "type": "string"
+            },
+            {
+              "id": "07d9cc2d-6b53-4383-8c16-c621c1eb5a6b",
+              "name": "email",
+              "value": "={{ $('New Lead').item.json.body.email }}",
+              "type": "string"
+            },
+            {
+              "id": "f27671ca-d4b3-4d39-8dd1-f027de1643e7",
+              "name": "score",
+              "value": "={{ $json.output[0].content[0].text.score }}",
+              "type": "number"
+            },
+            {
+              "id": "a965ff50-eeda-49e8-9880-9ec927229eaa",
+              "name": "category",
+              "value": "={{ $json.output[0].content[0].text.category }}",
+              "type": "string"
+            },
+            {
+              "id": "5fe8020f-cd66-43f1-9d39-afc381c1fcd0",
+              "name": "reason",
+              "value": "={{ $json.output[0].content[0].text.reason }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b6f372fc-78a3-4006-8d27-692ceba6108b",
+      "name": "Pick Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        520,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d6a49cb3-24e0-4a94-9f1d-669fc3276f2c",
+              "leftValue": "={{ $json.score }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": 8
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c7381307-55b4-44fa-8dfb-03dc9d185108",
+      "name": "Hot Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        740,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "=Hot lead ({{ $json.score }}/10): {{ $json.name }}, {{ $json.email }}. {{ $json.reason }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "573dbf79-208b-4f3d-8e7c-56ae14341507",
+      "name": "Alert Sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "5c7edcb4-edc5-4e60-a4e7-d8b3e48ebe97",
+      "name": "Not Hot",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        960,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead": {
+      "main": [
+        [
+          {
+            "node": "Score Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Lead": {
+      "main": [
+        [
+          {
+            "node": "Pick Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Fields": {
+      "main": [
+        [
+          {
+            "node": "Hot Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot Lead?": {
+      "main": [
+        [
+          {
+            "node": "Alert Sales",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Hot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,305 @@
+{
+  "name": "Starter: webhook to Code to Google Sheets and Slack, with a 400 reply for bad data",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Webhook > Code > Sheets starter\n\nThe shape of a typical Pipedream workflow (HTTP trigger, one code step, one destination), rebuilt in n8n.\n\n**Setup (about 15 minutes)**\n1. **Incoming Webhook** (POST, **Header Auth**, responds through **Respond to Webhook**). Your sender gets a new URL: update it where the old Pipedream URL was used.\n2. **Reshape JSON** (Code, JavaScript) is where your old code step goes. It expects `email`, `event` and an optional `amount`.\n3. **Valid?** checks that an email came through. Bad data gets a 400 reply.\n4. **Save Row**: Google Sheet with the columns **Received, Email, Event, Amount, Source**.\n5. **Notify Slack**: channel `#events`. Credentials are not migrated: connect them again here.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 580,
+        "width": 580,
+        "color": 7
+      },
+      "id": "6bce64f3-9914-4cd4-a51b-f8751db65313",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -320,
+        -660
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "incoming-events",
+        "authentication": "headerAuth",
+        "options": {},
+        "responseMode": "responseNode"
+      },
+      "id": "6f9317b8-a930-4ea6-89c8-a3126b5e6f44",
+      "name": "Incoming Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "2218e5ab-e083-4c6a-8f42-fe8090694846"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Paste the logic of your old code step here.\nreturn $input.all().map(({ json }) => {\n  const b = json.body || {};\n  const email = String(b.email || '').trim().toLowerCase();\n  return { json: {\n    Received: new Date().toISOString(),\n    Email: email,\n    Event: String(b.event || 'unknown'),\n    Amount: Number(b.amount) || 0,\n    Source: json.headers?.['user-agent'] || '',\n    valid: /^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)\n  } };\n});"
+      },
+      "id": "4203ef29-24dd-4fd3-b93b-8273190b8bbe",
+      "name": "Reshape JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a9b7ae7f-f9c3-4901-9169-0364f1f211c2",
+              "leftValue": "={{ $json.valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c8a61bc9-da00-4ba8-8050-cb60bd66a1f7",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9812528b-e4a2-4b74-9040-bb8f42acc3d4",
+              "name": "Received",
+              "value": "={{ $json.Received }}",
+              "type": "string"
+            },
+            {
+              "id": "54e2a7a5-3cfc-486d-96b2-1afe671ef8d8",
+              "name": "Email",
+              "value": "={{ $json.Email }}",
+              "type": "string"
+            },
+            {
+              "id": "c4af776a-72a4-4afe-9397-bc3ad82728cf",
+              "name": "Event",
+              "value": "={{ $json.Event }}",
+              "type": "string"
+            },
+            {
+              "id": "17682953-ddaa-487b-88c3-9011efefe83e",
+              "name": "Amount",
+              "value": "={{ $json.Amount }}",
+              "type": "number"
+            },
+            {
+              "id": "c788cd9f-1ce1-4cb1-8afa-95038cf2ec62",
+              "name": "Source",
+              "value": "={{ $json.Source }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e6125e70-eda8-443d-ab3a-37cf56280fcb",
+      "name": "Row Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "d0572d88-60b4-4d1a-b9c8-edc0802299f5",
+      "name": "Save Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#events",
+          "mode": "name"
+        },
+        "text": "=New {{ $('Row Fields').item.json.Event }} from {{ $('Row Fields').item.json.Email }} ({{ $('Row Fields').item.json.Amount }})",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "5ca0b584-d986-401e-ad91-ebfea0de3389",
+      "name": "Notify Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true } }}",
+        "options": {}
+      },
+      "id": "d29102f3-97e3-4715-a6ca-82b480031c95",
+      "name": "Reply 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"error\": \"email missing or invalid\" } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "94afd9c8-8be9-438b-b9a1-14a9b80c92e6",
+      "name": "Reply 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Incoming Webhook": {
+      "main": [
+        [
+          {
+            "node": "Reshape JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reshape JSON": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Row Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Row Fields": {
+      "main": [
+        [
+          {
+            "node": "Save Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Row": {
+      "main": [
+        [
+          {
+            "node": "Notify Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Slack": {
+      "main": [
+        [
+          {
+            "node": "Reply 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

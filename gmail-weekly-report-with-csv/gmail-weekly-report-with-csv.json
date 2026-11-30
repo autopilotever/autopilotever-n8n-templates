@@ -1,0 +1,159 @@
+{
+  "name": "Gmail: weekly HTML report email with a CSV attachment",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Weekly report email with a CSV file\n\n**Setup (about 10 minutes)**\n1. **Get Report Rows**: Google Sheets credential, pick the spreadsheet and the sheet to send.\n2. **Convert to CSV** turns all rows into one file in the binary field `data`.\n3. **Send Report**: Gmail credential, add the recipient in To. Email Type is HTML, Attachments uses the field `data`, n8n attribution is off.\n4. Change the day and time in **Every Monday 8 AM** (uses your n8n timezone).\n\nGoogle limits how much one account can send per day. For bulk mail use an email service instead.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 520,
+        "color": 7
+      },
+      "id": "4117a826-f934-4fde-9537-b90b923f356b",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        -540
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "1a99af0b-e642-4168-967d-7e5d493c9601",
+      "name": "Every Monday 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "81ec1086-f3d9-49c8-94d4-61bada84abc8",
+      "name": "Get Report Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ \"weekly-report-\" + $now.toFormat(\"yyyy-MM-dd\") + \".csv\" }}"
+        }
+      },
+      "id": "a886c1a8-c345-48ba-b2dc-d92b3ee96397",
+      "name": "Convert to CSV",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "",
+        "subject": "={{ \"Weekly report, \" + $now.toFormat(\"MMM d, yyyy\") }}",
+        "emailType": "html",
+        "message": "=<p>Hi team,</p><p>The weekly report is attached as a CSV file ({{ $(\"Get Report Rows\").all().length }} rows).</p><p>Open it in Google Sheets or Excel.</p>",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "id": "d0da525c-1b3c-4f6d-be0a-1344d61d4c3f",
+      "name": "Send Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ],
+      "webhookId": "ba74daea-9c6f-4fc4-b5d3-2882c03abc39"
+    }
+  ],
+  "connections": {
+    "Every Monday 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Report Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Report Rows": {
+      "main": [
+        [
+          {
+            "node": "Convert to CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to CSV": {
+      "main": [
+        [
+          {
+            "node": "Send Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

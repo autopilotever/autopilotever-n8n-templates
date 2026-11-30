@@ -1,0 +1,151 @@
+{
+  "name": "Morning agenda email from Google Calendar",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Morning agenda email\n\nEvery weekday at 7 AM you get one email with today's events in time order, recurring events included.\n\n**Setup (about 10 minutes)**\n1. **Today's Events**: Google Calendar OAuth2 credential, pick the calendar. After and Before cover today in the time zone of n8n or the workflow settings.\n2. **Send Agenda**: Gmail credential and your address in **To**. Swap it for a Slack node if your team lives in Slack.\n3. **Every Weekday 7 AM**: change the days or hour if you like.\n\n**Today's Events** has Always Output Data on, so an empty day still sends a short \"nothing today\" email.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 520,
+        "color": 7
+      },
+      "id": "4d99de4c-3159-45f9-aadd-d359c9133a3a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "c2b3d0ae-8edf-42ac-8397-743d90669023",
+      "name": "Every Weekday 7 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "returnAll": true,
+        "timeMin": "={{ $now.startOf('day') }}",
+        "timeMax": "={{ $now.endOf('day') }}",
+        "options": {
+          "orderBy": "startTime"
+        }
+      },
+      "id": "4505983a-a3e4-4264-b554-2191318523d1",
+      "name": "Today's Events",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        220,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// One email with today's events, in start time order\nconst events = $input.all().map(i => i.json).filter(e => e.id);\nconst time = (e) => e.start?.dateTime\n  ? DateTime.fromISO(e.start.dateTime).toFormat('h:mm a')\n  : 'All day';\nconst lines = events.map(e => {\n  const where = e.location ? ` (${e.location})` : '';\n  const who = (e.attendees || []).length ? ` with ${e.attendees.length} guest(s)` : '';\n  return `${time(e)}  ${e.summary || '(no title)'}${where}${who}`;\n});\nreturn [{ json: {\n  count: events.length,\n  subject: `Today: ${events.length} event(s), ${$now.toFormat('ccc d LLL')}`,\n  text: events.length ? lines.join('\\n') : 'Nothing on the calendar today.',\n} }];"
+      },
+      "id": "2f10c4c6-7ca9-4d90-813e-4cae4fa46a86",
+      "name": "Build Agenda",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "dd7ca963-8718-4d53-976a-1a934bccb360",
+      "name": "Send Agenda",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ],
+      "webhookId": "6af63654-6242-4cd8-8110-8ddb24a8c6fd"
+    }
+  ],
+  "connections": {
+    "Every Weekday 7 AM": {
+      "main": [
+        [
+          {
+            "node": "Today's Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Today's Events": {
+      "main": [
+        [
+          {
+            "node": "Build Agenda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Agenda": {
+      "main": [
+        [
+          {
+            "node": "Send Agenda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

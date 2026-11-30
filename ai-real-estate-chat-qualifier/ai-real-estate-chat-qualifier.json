@@ -1,0 +1,191 @@
+{
+  "name": "AI real estate chat agent that qualifies and saves leads",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI chat agent: qualify website visitors\n\n**Setup**\n1. **Website Chat** (Chat Trigger): public, n8n hosted chat page. Publish and copy the chat URL, or embed n8n's chat widget on your site.\n2. **OpenAI Chat Model**: add your credential.\n3. **Save Lead** (Google Sheets tool): sheet headers **Date, Name, Email, Phone, Intent, Area, Timeline, Financing, Budget, Tier, Notes**. Matched on **Email**.\n4. Edit the system message: your brokerage name and the order of questions.\n\nThe agent asks one question at a time and saves the lead once it has intent, timeline and contact details. Anyone with the link can chat, so set a spending limit with your AI provider.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 500,
+        "color": 7
+      },
+      "id": "dc36aa9c-842c-4010-a977-c41f089ba5e2",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "public": true,
+        "mode": "hostedChat",
+        "initialMessages": "Hi. Are you looking to buy, sell or rent?",
+        "options": {}
+      },
+      "id": "c236c85e-3cc4-488f-8103-1d3285b2a208",
+      "name": "Website Chat",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "8330067b-b848-4bcd-b9f5-6c11edee9a66"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are the website chat assistant for a small real estate brokerage. Your job: find out what the visitor needs and save the lead for an agent.\n\nAsk ONE question at a time, in this order, skipping what you already know: buying, selling or renting; area; timeline; financing (pre-approved, cash, need to sell first); budget; name; email or phone.\nWhen you have intent, timeline and an email or phone, call Save Lead once with a tier: hot (within 3 months and financing sorted), warm (3 to 12 months or a detail missing) or cold. Then tell them an agent will reach out, usually the same day.\nKeep answers under 60 words. If asked about a specific listing, price or mortgage rate, say the agent will answer that.\n\nFair housing rules (always):\n- Never ask about or use race, color, religion, sex, sexual orientation, gender identity, national origin, familial status (children, pregnancy), disability or any other protected trait, even if the person mentions it.\n- Never describe an area by who lives there, never call a neighborhood \"safe\", \"good for families\" or similar, never steer someone toward or away from an area. If asked, point them to public data and the agent.\n- Never give legal, tax or lending advice, never promise a price, rate or approval.",
+          "maxIterations": 5
+        }
+      },
+      "id": "abcbb812-20ae-4639-b6d5-b3c050ebc6ae",
+      "name": "Lead Chat Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        280,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "3d0e7032-2741-484a-acb3-d6842a5b01a2",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        140,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.sessionId }}",
+        "contextWindowLength": 20
+      },
+      "id": "5926c88a-708b-420c-90da-e86f6ef284fb",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        300,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Save or update one qualified lead. Call once you know intent, timeline and an email or phone.",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": [],
+          "value": {
+            "Date": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+            "Name": "={{ $fromAI('name', 'Visitor name, empty if unknown', 'string') }}",
+            "Email": "={{ $fromAI('email', 'Email address, lowercase, empty if unknown', 'string') }}",
+            "Phone": "={{ $fromAI('phone', 'Phone number, empty if unknown', 'string') }}",
+            "Intent": "={{ $fromAI('intent', 'buy, sell, buy and sell, or rent', 'string') }}",
+            "Area": "={{ $fromAI('area', 'Area or neighborhood they named', 'string') }}",
+            "Timeline": "={{ $fromAI('timeline', 'When they want to move, in their words', 'string') }}",
+            "Financing": "={{ $fromAI('financing', 'pre-approved, cash, need to sell first, not started, or unknown', 'string') }}",
+            "Budget": "={{ $fromAI('budget', 'Budget or expected price, empty if unknown', 'string') }}",
+            "Tier": "={{ $fromAI('tier', 'hot, warm or cold', 'string') }}",
+            "Notes": "={{ $fromAI('notes', 'One line for the agent, no personal traits', 'string') }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "e2b9feb3-235c-4725-832d-e1a3c1187fd1",
+      "name": "Save Lead",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        460,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Website Chat": {
+      "main": [
+        [
+          {
+            "node": "Lead Chat Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Lead Chat Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Lead Chat Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Lead": {
+      "ai_tool": [
+        [
+          {
+            "node": "Lead Chat Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

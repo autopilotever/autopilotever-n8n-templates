@@ -1,0 +1,414 @@
+{
+  "name": "Run a Manus AI task from n8n and email the result",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Run a Manus task from n8n every Monday\n\n**Setup (about 10 minutes)**\n1. Create a Manus API key. In n8n add a Header Auth credential: Name = x-manus-api-key, Value = your key. Pick it in the three HTTP Request nodes.\n2. Task Settings: write the prompt and your email.\n3. Connect your own Gmail credential.\n\n**How it works:** Create Manus Task calls POST /v2/task.create. Every 2 minutes Get Task Status reads task.detail. status stopped = done, so Get Messages reads the agent reply. running = wait again (max 15 checks). Anything else (waiting for input, error) sends you the task link.\n\nManus bills credits per task, n8n counts one execution per run.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 500,
+        "color": 7
+      },
+      "id": "08cb0d3e-3810-49ab-94df-9d8a2f18c0b9",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "48a1c06b-78cb-4776-9810-c994f1925a24",
+      "name": "Every Monday 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b8a12f97-a45d-4055-b2ef-e1302880fec3",
+              "name": "prompt",
+              "value": "Research the 5 most discussed news items about workflow automation this week. Give a short summary of each with the source link.",
+              "type": "string"
+            },
+            {
+              "id": "f10d9865-5725-4ff3-af4c-894259085a4d",
+              "name": "email",
+              "value": "you@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8a864d6d-ce21-4a0b-a8c6-f435fdd2e52d",
+      "name": "Task Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "https://api.manus.ai/v2/task.create",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: { content: $json.prompt } }) }}",
+        "options": {}
+      },
+      "id": "c9116211-8ae2-4322-bdf8-4103bd428881",
+      "name": "Create Manus Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "minutes"
+      },
+      "id": "4d5dc7b7-9dce-433b-9bec-9323dedbe350",
+      "name": "Wait 2 Minutes",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "webhookId": "5c17d609-2399-4766-bbe8-407937a2ae12"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "https://api.manus.ai/v2/task.detail",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "task_id",
+              "value": "={{ $('Create Manus Task').first().json.task_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9d88833c-7641-47b2-a26b-30f6b9366c9a",
+      "name": "Get Task Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "74d89417-7380-4a7e-a9a2-fddd884b72f6",
+              "leftValue": "={{ $json.task.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "stopped"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e35c1aa1-cfdd-4655-ab5a-234175387249",
+      "name": "Finished?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "https://api.manus.ai/v2/task.listMessages",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "task_id",
+              "value": "={{ $('Create Manus Task').first().json.task_id }}"
+            },
+            {
+              "name": "limit",
+              "value": "20"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "57d98379-5e68-4a51-8fa9-de184776b27b",
+      "name": "Get Messages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// task.listMessages returns events, newest first. The agent's replies have type assistant_message.\nconst msgs = $input.first().json.messages || [];\nconst replies = msgs.filter(m => m.type === 'assistant_message');\nconst last = replies[0]?.assistant_message || {};\nconst task = $('Get Task Status').first().json.task || {};\nreturn [{ json: {\n  taskUrl: task.task_url,\n  answer: last.content || '(no text answer, open the task)',\n  files: (last.attachments || []).map(a => a.filename + ': ' + a.url).join('\\n'),\n} }];"
+      },
+      "id": "a0dfe778-2369-4764-b6ea-98fcc019e26a",
+      "name": "Pick Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Task Settings').first().json.email }}",
+        "subject": "Manus weekly research",
+        "emailType": "text",
+        "message": "={{ $json.answer }}\n\n{{ $json.files }}\n\nTask: {{ $json.taskUrl }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "bcc81bad-7214-4de6-aa36-39f954ce55b4",
+      "name": "Email Result",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        -120
+      ],
+      "webhookId": "6195b4bd-3aa9-4c03-95d9-fba14a1b0be4"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9630b6fe-44d2-4887-a5e9-21bc6281af6f",
+              "leftValue": "={{ $json.task.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "running"
+            },
+            {
+              "id": "b04df99e-a048-4dca-a43b-2f829e9a2c7b",
+              "leftValue": "={{ $runIndex }}",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              },
+              "rightValue": 15
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "bca591ca-196a-4258-b829-d17b4a070555",
+      "name": "Still Running?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1320,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Task Settings').first().json.email }}",
+        "subject": "Manus task needs a look",
+        "emailType": "text",
+        "message": "=Status: {{ $json.task.status }}\nOpen the task: {{ $json.task.task_url }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7304b95d-5a13-4311-a91d-336b23d5e7ee",
+      "name": "Email Problem",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        240
+      ],
+      "webhookId": "85353ff1-a4ca-4539-8eb3-3421ff51a15e"
+    }
+  ],
+  "connections": {
+    "Every Monday 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Task Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task Settings": {
+      "main": [
+        [
+          {
+            "node": "Create Manus Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Manus Task": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 Minutes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Get Task Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Task Status": {
+      "main": [
+        [
+          {
+            "node": "Finished?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finished?": {
+      "main": [
+        [
+          {
+            "node": "Get Messages",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Still Running?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Messages": {
+      "main": [
+        [
+          {
+            "node": "Pick Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Answer": {
+      "main": [
+        [
+          {
+            "node": "Email Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still Running?": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 Minutes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Problem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

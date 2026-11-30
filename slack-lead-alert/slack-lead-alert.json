@@ -1,0 +1,186 @@
+{
+  "name": "Website lead to Google Sheets with a Slack alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Website lead: log it and alert the team in Slack\n\n**Setup (about 10 minutes)**\n1. Publish and copy the **production URL** of **New Lead Webhook**. Send your form to it (POST with name, email, source, message).\n2. **Log Lead**: sheet headers **Date, Name, Email, Source, Message**.\n3. **Post Lead Alert**: add a Slack credential (OAuth2 is n8n's recommended method for the Slack node). Invite the app to the channel (default `#sales`) or you get `not_in_channel`.\n4. **Link Names** is on, so `@here` and `@channel` notify people. Remove `@here` if the channel is busy. **Include Link to Workflow** adds a link back to this workflow.\n\nSlack allows about one message per second per channel: fine for leads, not for bulk posting.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 500,
+        "color": 7
+      },
+      "id": "0adc5d34-38bd-41ce-b6b4-c209046e0328",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "slack-lead-alert",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "53245399-af64-4a51-ac5f-38bb6b46c8ee",
+      "name": "New Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "292cc3f9-bb77-457c-b1d0-3237251a8dd4"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a93f514d-7e8f-45f6-8745-b52b7bbe12ad",
+              "name": "Date",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            },
+            {
+              "id": "f3e9cc65-b5e7-46c9-9887-fb76d93e1168",
+              "name": "Name",
+              "value": "={{ ($json.body.name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "463bc78c-97cb-46d1-8824-11e4670c06b1",
+              "name": "Email",
+              "value": "={{ ($json.body.email || \"\").toLowerCase().trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "a59d1ec3-186b-4c03-b92c-f9bf648d6847",
+              "name": "Source",
+              "value": "={{ $json.body.source || \"Website form\" }}",
+              "type": "string"
+            },
+            {
+              "id": "195db303-83ac-4d2c-8ad7-15ea9f8bfb02",
+              "name": "Message",
+              "value": "={{ ($json.body.message || \"\").slice(0, 1500) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "48d34a50-a81b-40c4-b00b-06dcda32cde1",
+      "name": "Clean Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "9d496e23-3619-4956-a17e-cbfeb0212f85",
+      "name": "Log Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "=New lead from {{ $('Clean Fields').item.json.Source }}: *{{ $('Clean Fields').item.json.Name }}*\nEmail: {{ $('Clean Fields').item.json.Email }}\n{{ $('Clean Fields').item.json.Message }}\n@here",
+        "otherOptions": {
+          "includeLinkToWorkflow": true,
+          "link_names": true,
+          "unfurl_links": false
+        }
+      },
+      "id": "4b10c974-9c5d-443c-96ee-ed143fecd152",
+      "name": "Post Lead Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Clean Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Fields": {
+      "main": [
+        [
+          {
+            "node": "Log Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Lead": {
+      "main": [
+        [
+          {
+            "node": "Post Lead Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

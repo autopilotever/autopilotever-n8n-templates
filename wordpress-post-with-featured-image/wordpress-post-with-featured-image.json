@@ -1,0 +1,239 @@
+{
+  "name": "WordPress: draft post with featured image and excerpt (REST API)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Draft post with featured image and excerpt\n\nThe Wordpress node has no featured image or excerpt field, so this template calls the WordPress REST API with the HTTP Request node and the same **Wordpress API** credential (Predefined Credential Type).\n\n**Setup (about 15 minutes)**\n1. **Settings**: set `wpUrl` to your site (https://yoursite.com, no trailing slash).\n2. Pick your **Wordpress API** credential in **Upload to Media Library** and **Create Draft Post**.\n3. **New Post Webhook**: POST JSON with title, content, excerpt and image_url (a public image link).\n4. **Download Image** fetches the file, **Upload to Media Library** sends it to /wp-json/wp/v2/media, and **Create Draft Post** sets `featured_media` to the new media ID.\n\nPosts are saved as drafts. Change `status` in the JSON body to publish directly.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 520,
+        "width": 560,
+        "color": 7
+      },
+      "id": "c0f4a72a-8402-4de4-b748-acfe089c4677",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -600
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wordpress-post-with-image",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "76f6eedb-228c-4f5b-a486-c6f51986c8ab",
+      "name": "New Post Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "fcbeaaa5-0ef2-4e27-8163-2a48d74ab324"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4afcca56-f45a-4a86-99dc-667702c3adb0",
+              "name": "wpUrl",
+              "value": "https://example.com",
+              "type": "string"
+            },
+            {
+              "id": "d2ff9191-63c9-4bf7-9431-e8f79076792e",
+              "name": "title",
+              "value": "={{ $json.body.title }}",
+              "type": "string"
+            },
+            {
+              "id": "5ed471fa-b109-4d2c-8bd5-1e1ec1019119",
+              "name": "content",
+              "value": "={{ $json.body.content || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "6e749f04-830f-4d06-ac1e-b8618f913add",
+              "name": "excerpt",
+              "value": "={{ $json.body.excerpt || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "a2575608-1cd2-49ff-a84b-3fc6de94e941",
+              "name": "imageUrl",
+              "value": "={{ $json.body.image_url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "07f53fc0-1e84-4243-8238-cd60ac58f189",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.imageUrl }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "35b9ebc1-025d-4e36-a534-8181b259d833",
+      "name": "Download Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').item.json.wpUrl }}/wp-json/wp/v2/media",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "wordpressApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Disposition",
+              "value": "=attachment; filename=\"{{ $binary.data.fileName || \"featured-image.jpg\" }}\""
+            },
+            {
+              "name": "Content-Type",
+              "value": "={{ $binary.data.mimeType || \"image/jpeg\" }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {}
+      },
+      "id": "2c85cde9-f1c8-4972-b627-4fb67d2815de",
+      "name": "Upload to Media Library",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').item.json.wpUrl }}/wp-json/wp/v2/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "wordpressApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $('Settings').item.json.title, content: $('Settings').item.json.content, excerpt: $('Settings').item.json.excerpt, status: \"draft\", featured_media: $json.id }) }}",
+        "options": {}
+      },
+      "id": "db2c2b01-0449-436f-99a5-a055b0747e73",
+      "name": "Create Draft Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"id\": $json.id, \"link\": $json.link, \"featured_media\": $json.featured_media } }}",
+        "options": {}
+      },
+      "id": "a302b8af-0dd7-4801-b18e-78c62cf0dd2f",
+      "name": "Return Post",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1100,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Post Webhook": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Download Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Image": {
+      "main": [
+        [
+          {
+            "node": "Upload to Media Library",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Media Library": {
+      "main": [
+        [
+          {
+            "node": "Create Draft Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Draft Post": {
+      "main": [
+        [
+          {
+            "node": "Return Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

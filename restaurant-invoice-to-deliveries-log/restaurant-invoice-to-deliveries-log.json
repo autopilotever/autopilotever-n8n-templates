@@ -1,0 +1,321 @@
+{
+  "name": "Restaurant: read supplier invoice PDFs with AI, approve in Slack, log deliveries",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Supplier invoice to deliveries log (Level It Up)\n\n**Setup (about 30 minutes)**\n1. **New Supplier Invoice** checks Gmail every hour for unread mail with a PDF from your suppliers. Edit the search in Filters (default `has:attachment filename:pdf label:suppliers`). Download Attachments is on.\n2. **Read PDF** takes the first attachment (`attachment_0`). Scanned images without text will come back empty.\n3. **Extract Invoice Lines**: OpenAI credential on the model. The AI can misread numbers, so every invoice goes to a person first.\n4. **Approve in Slack** posts the lines with Approve / Decline buttons (Slack credential, channel `#kitchen`). It waits up to 2 days.\n5. **Log Delivery** appends one row per line to a **Deliveries** tab with the columns **Date, Supplier, Item, Quantity, Unit, Invoice**. Update On Hand at your next count.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 600,
+        "color": 7
+      },
+      "id": "77d6e6f6-b24b-45a1-a869-7284f481f1d2",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -760
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyHour"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "has:attachment filename:pdf label:suppliers"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "4300903a-f428-492c-9a10-04c8b1fd52f0",
+      "name": "New Supplier Invoice",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "attachment_0",
+        "options": {}
+      },
+      "id": "02758a52-ba0f-4a55-b92b-5df92543f0ad",
+      "name": "Read PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.text }}",
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n  \"supplier\": \"Green Valley Produce\",\n  \"invoiceNumber\": \"INV-1042\",\n  \"lines\": [\n    {\n      \"item\": \"Roma tomatoes\",\n      \"quantity\": 2,\n      \"unit\": \"case\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "3ec49497-072c-48b7-9405-d5ad9f532582",
+      "name": "Extract Invoice Lines",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "b4fefeb0-e7af-4f78-8d1b-9c0585a2f0db",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        440,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#kitchen",
+          "mode": "name"
+        },
+        "message": "=Invoice {{ $json.output.invoiceNumber }} from {{ $json.output.supplier }}:\n{{ $json.output.lines.map(l => '- ' + l.item + ': ' + l.quantity + ' ' + l.unit).join('\\n') }}\nApprove to log these deliveries.",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 2,
+              "resumeUnit": "days"
+            }
+          }
+        }
+      },
+      "id": "fc02a033-4cd4-4d0e-9a4e-26e998a60673",
+      "name": "Approve in Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        700,
+        100
+      ],
+      "webhookId": "27fe53d1-52a8-4f25-80b2-1afd557315db"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c9027549-a50e-4783-8dea-7338fdbb58e3",
+              "leftValue": "={{ $json.data.approved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "849e8b9d-f079-416f-b041-6af59007cadb",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        920,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const inv = $('Extract Invoice Lines').first().json.output;\nconst date = $now.toISODate();\nreturn (inv.lines || []).map(l => ({ json: { Date: date, Supplier: inv.supplier, Item: l.item,\n  Quantity: l.quantity, Unit: l.unit, Invoice: inv.invoiceNumber } }));"
+      },
+      "id": "1dced34b-1a0f-4ad2-8eea-1dbcdb902578",
+      "name": "One Row per Line",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "19f4bc86-7f45-4fca-9d09-b9198e99ad56",
+      "name": "Log Delivery",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1360,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "652c96b1-278d-4152-bc2e-744f505484e3",
+      "name": "Declined",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "New Supplier Invoice": {
+      "main": [
+        [
+          {
+            "node": "Read PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read PDF": {
+      "main": [
+        [
+          {
+            "node": "Extract Invoice Lines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Invoice Lines",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Invoice Lines": {
+      "main": [
+        [
+          {
+            "node": "Approve in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve in Slack": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "One Row per Line",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Declined",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Row per Line": {
+      "main": [
+        [
+          {
+            "node": "Log Delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

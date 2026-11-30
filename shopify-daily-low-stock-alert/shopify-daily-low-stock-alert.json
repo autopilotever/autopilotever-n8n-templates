@@ -1,0 +1,139 @@
+{
+  "name": "Shopify daily low stock alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily low stock alert from Shopify\n\n**Setup**\n1. **Every Morning**: runs at 8:00 in the n8n time zone.\n2. **Get Products**: add your Shopify credential (OAuth2 or Access Token, same as the order template). It reads all products with their variants.\n3. **Find Low Stock**: change `THRESHOLD` (default 5). Only variants where Shopify tracks inventory are checked, drafts and archived products are skipped.\n4. **Post Low Stock**: Slack credential and channel (default `#inventory`).\n\nNo message on days when nothing is low. Stock is the total across locations.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 400,
+        "width": 480,
+        "color": 7
+      },
+      "id": "35f4d4f5-7470-4612-aadb-969379825ff7",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "358cc417-f9f9-4287-85eb-7bbe12be0b10",
+      "name": "Every Morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "product",
+        "operation": "getAll",
+        "returnAll": true,
+        "additionalFields": {
+          "fields": "id,title,status,variants"
+        }
+      },
+      "id": "746d3f70-f47f-4a65-b87d-91306ed03916",
+      "name": "Get Products",
+      "type": "n8n-nodes-base.shopify",
+      "typeVersion": 1,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One Slack message listing every tracked variant at or below the threshold.\nconst THRESHOLD = 5;\nconst low = [];\nfor (const item of $input.all()) {\n  const p = item.json;\n  if (p.status && p.status !== 'active') continue;\n  for (const v of p.variants || []) {\n    if (v.inventory_management !== 'shopify') continue; // stock not tracked by Shopify\n    if (v.inventory_quantity <= THRESHOLD) {\n      const name = v.title && v.title !== 'Default Title' ? `${p.title} (${v.title})` : p.title;\n      low.push(`${name}: ${v.inventory_quantity} left${v.sku ? ' [' + v.sku + ']' : ''}`);\n    }\n  }\n}\nif (low.length === 0) return []; // nothing low today, so no message\nreturn [{ json: { count: low.length, list: low.join('\\n') } }];"
+      },
+      "id": "558b44d7-42ea-4b54-ab73-a2ba6b809d05",
+      "name": "Find Low Stock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#inventory",
+          "mode": "name"
+        },
+        "text": "={{ $json.count }} variants are low on stock:\n{{ $json.list }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "1e59122e-ead9-4293-80ff-c63d7801c647",
+      "name": "Post Low Stock",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every Morning": {
+      "main": [
+        [
+          {
+            "node": "Get Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Products": {
+      "main": [
+        [
+          {
+            "node": "Find Low Stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Low Stock": {
+      "main": [
+        [
+          {
+            "node": "Post Low Stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

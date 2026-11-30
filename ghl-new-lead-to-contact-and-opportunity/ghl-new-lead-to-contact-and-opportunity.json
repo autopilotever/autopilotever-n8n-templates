@@ -1,0 +1,277 @@
+{
+  "name": "GoHighLevel: new lead to contact and opportunity with Slack alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New lead to a HighLevel contact and opportunity\n\n**Setup (about 20 minutes)**\n1. **HighLevel credential** (OAuth2, API v2): create an app at marketplace.gohighlevel.com (My Apps > Create App, Distribution Type Sub-Account), add the scopes the n8n credential lists, paste the OAuth Redirect URL from n8n into the app, then copy Client ID and Client Secret into n8n.\n2. **New Lead Webhook**: publish the workflow and copy the Production URL. In a HighLevel workflow add the action Custom Webhook (POST) and send JSON with email, phone, first_name, last_name, source. Or post your own form to it.\n3. **Has Email or Phone?** stops leads without both (HighLevel needs one of them).\n4. **Create or Update Contact** upserts: a matching email or phone updates the contact instead of making a new one.\n5. **Create Opportunity**: pick your Pipeline and (in Additional Fields) the Stage.\n6. **Alert Sales**: Slack credential and channel (default `#sales`).\n\nPhone numbers need the country code with a leading +.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 540,
+        "width": 560,
+        "color": 7
+      },
+      "id": "8c123555-03f1-4686-9cdf-95a5d8b7b940",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -600
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ghl-new-lead",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "b45fab9f-cc0f-4840-b62a-1ff8bdc30512",
+      "name": "New Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "f6862cd7-05a8-4501-ad01-30906ac32c3b"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6024837a-be80-4405-8afe-12ef7a4e6cde",
+              "name": "email",
+              "value": "={{ ($json.body.email || \"\").toLowerCase().trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "5879aaed-cce7-4429-8cb3-c216a3fc380d",
+              "name": "phone",
+              "value": "={{ ($json.body.phone || \"\").replace(/[^0-9+]/g, \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "03dc055d-44d8-4c3f-b48e-5744afe7984c",
+              "name": "firstName",
+              "value": "={{ ($json.body.first_name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "9cde3d1d-9cf2-4d95-95e7-c55998511a3c",
+              "name": "lastName",
+              "value": "={{ ($json.body.last_name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "888517ee-df16-41d7-882e-c65ea780d149",
+              "name": "source",
+              "value": "={{ $json.body.source || \"n8n webhook\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3425acf7-3fac-46e2-b2b0-e9cad2cb547a",
+      "name": "Clean Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6bb8a78e-756b-4271-b552-51d2d80b5074",
+              "leftValue": "={{ $json.email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "dbe6ff5b-df47-410f-a29e-35eeba0dfa36",
+              "leftValue": "={{ $json.phone }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "or"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "fb9d773b-85f7-44c9-a86a-b1bfad62a061",
+      "name": "Has Email or Phone?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "create",
+        "email": "={{ $('Clean Fields').item.json.email }}",
+        "phone": "={{ $('Clean Fields').item.json.phone }}",
+        "additionalFields": {
+          "firstName": "={{ $('Clean Fields').item.json.firstName }}",
+          "lastName": "={{ $('Clean Fields').item.json.lastName }}",
+          "source": "={{ $('Clean Fields').item.json.source }}",
+          "tags": "n8n-lead"
+        }
+      },
+      "id": "96f34e0f-55b7-4acc-bb52-2e60fb36632a",
+      "name": "Create or Update Contact",
+      "type": "n8n-nodes-base.highLevel",
+      "typeVersion": 2,
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "opportunity",
+        "operation": "create",
+        "pipelineId": "",
+        "contactId": "={{ $json.id }}",
+        "name": "={{ ($('Clean Fields').item.json.firstName + \" \" + $('Clean Fields').item.json.lastName).trim() || $('Clean Fields').item.json.email }} (new lead)",
+        "status": "open",
+        "additionalFields": {}
+      },
+      "id": "258c2f1f-28fe-49b7-aade-9bc0dff7cf19",
+      "name": "Create Opportunity",
+      "type": "n8n-nodes-base.highLevel",
+      "typeVersion": 2,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "=New lead in HighLevel: *{{ $('Clean Fields').item.json.firstName }} {{ $('Clean Fields').item.json.lastName }}* ({{ $('Clean Fields').item.json.email || $('Clean Fields').item.json.phone }})\nSource: {{ $('Clean Fields').item.json.source }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "b175e29c-fbb2-4739-8900-29a4cac73dc2",
+      "name": "Alert Sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0736ce1a-b349-4e74-ab39-3d28a0e351d4",
+      "name": "Missing Email and Phone",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        680,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Clean Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Fields": {
+      "main": [
+        [
+          {
+            "node": "Has Email or Phone?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Email or Phone?": {
+      "main": [
+        [
+          {
+            "node": "Create or Update Contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Missing Email and Phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or Update Contact": {
+      "main": [
+        [
+          {
+            "node": "Create Opportunity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Opportunity": {
+      "main": [
+        [
+          {
+            "node": "Alert Sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

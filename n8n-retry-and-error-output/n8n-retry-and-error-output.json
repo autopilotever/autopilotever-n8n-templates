@@ -1,0 +1,258 @@
+{
+  "name": "n8n error handling: retry, error output and Stop and Error",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Retry On Fail + error output + Stop and Error\n\n**Setup**\n1. **Config**: put the API you call in `apiUrl` (the default is a public test endpoint).\n2. **Get Orders From API** (Settings tab): Retry On Fail is on, Max. Tries 3, Wait Between Tries 2000 ms (the editor allows 2 to 5 tries and 0 to 5000 ms). On Error = Continue (using error output).\n3. If the call still fails after the last try, the item goes out of the red **error** output to **Use Fallback** and the run goes on.\n4. If the call works but the data is wrong, **Stop and Error** fails the run on purpose, which calls your error workflow (Settings > Error Workflow).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 420,
+        "width": 520,
+        "color": 7
+      },
+      "id": "1aaf1e94-1112-4bd0-9cd9-2aa1fcbbd302",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "34782895-42e2-4482-b54c-512355c5f1bc",
+      "name": "Every Hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ba4be3c2-c1b5-4022-9b0d-4b44cbac56ce",
+              "name": "apiUrl",
+              "value": "https://httpbin.org/json",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a92ceed8-f744-4adc-98a4-66aa30cbd7a6",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.apiUrl }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "9ee7ae0a-dc6f-4124-abe9-959333768431",
+      "name": "Get Orders From API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8a30f92f-c060-46dc-b793-6fa81fcb2867",
+              "leftValue": "={{ $json.slideshow }}",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "1005658c-3a34-439c-bbc9-9dbffcf062a4",
+      "name": "Response Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "af9f2a96-1283-4f6d-90e4-89873d6b9f04",
+              "name": "status",
+              "value": "ok",
+              "type": "string"
+            },
+            {
+              "id": "05c32e49-5a40-4f12-aa5e-32788b953d53",
+              "name": "title",
+              "value": "={{ $json.slideshow.title }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e6c2e4ab-aa94-496e-aab4-ea52b2f5a4da",
+      "name": "Use Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        940,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "=API answered but the data is not valid (no slideshow field). Check {{ $('Config').first().json.apiUrl }}"
+      },
+      "id": "48e4ec82-5575-4ca2-b673-fbaa816cf47b",
+      "name": "Stop and Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        940,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ab16c931-9181-4c12-9c77-de2195bf22b2",
+              "name": "status",
+              "value": "api_down",
+              "type": "string"
+            },
+            {
+              "id": "726793e4-8225-4b29-9ebb-d09866c833ce",
+              "name": "error",
+              "value": "={{ $json.error?.message ?? $json.error }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c2bfab31-d650-438c-aaf2-7e215f6e96fb",
+      "name": "Use Fallback",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        700,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "Every Hour": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Get Orders From API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Orders From API": {
+      "main": [
+        [
+          {
+            "node": "Response Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Use Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Response Valid?": {
+      "main": [
+        [
+          {
+            "node": "Use Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

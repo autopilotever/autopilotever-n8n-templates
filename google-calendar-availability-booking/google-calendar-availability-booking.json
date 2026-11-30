@@ -1,0 +1,220 @@
+{
+  "name": "Book a Google Calendar slot only if it is free",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Book a slot only if it is free\n\nA form, chatbot or app sends a requested time. The workflow checks the calendar, books the slot if it is free and answers the caller either way.\n\n**Setup (about 15 minutes)**\n1. **Booking Request**: publish and POST JSON to the production URL: `start`, `end` (ISO date and time with offset, e.g. 2026-11-03T10:00:00-05:00), `name`, `email`, `topic`.\n2. **Check Availability** and **Book the Slot**: Google Calendar OAuth2 credential, same calendar in both.\n3. **Book the Slot** sends the invite to the guest (Send Updates = all). Set it to none if you only want the event.\n4. **Slot Taken** answers with HTTP 409 so the caller can offer another time.\n\nKeep the webhook path secret or add authentication on the Webhook node.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 540,
+        "color": 7
+      },
+      "id": "045c03ac-a509-4aa3-9348-81bcba2b2d9f",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "book-slot",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "2c9a8c30-0dd4-4876-8dc2-b3432cf049fd",
+      "name": "Booking Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "1662b2c0-65a6-4637-aafd-1963d258d2fb"
+    },
+    {
+      "parameters": {
+        "resource": "calendar",
+        "operation": "availability",
+        "calendar": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "timeMin": "={{ $('Booking Request').item.json.body.start }}",
+        "timeMax": "={{ $('Booking Request').item.json.body.end }}",
+        "options": {
+          "outputFormat": "availability"
+        }
+      },
+      "id": "bc1d11c5-0e94-4d09-aded-75035b3021c0",
+      "name": "Check Availability",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7f691fba-5ccb-4943-9c85-4fc66da04190",
+              "leftValue": "={{ $json.available }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "f1731858-4287-4135-b7bb-7dd3c51a857e",
+      "name": "Slot Free?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "calendar": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "start": "={{ $('Booking Request').item.json.body.start }}",
+        "end": "={{ $('Booking Request').item.json.body.end }}",
+        "useDefaultReminders": true,
+        "additionalFields": {
+          "summary": "={{ $('Booking Request').item.json.body.topic || \"Call\" }} with {{ $('Booking Request').item.json.body.name }}",
+          "attendees": "={{ $('Booking Request').item.json.body.email }}",
+          "description": "Booked automatically by n8n.",
+          "sendUpdates": "all"
+        }
+      },
+      "id": "d361a9bb-6bbc-468c-83a4-f7d798725cd0",
+      "name": "Book the Slot",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"booked\": true, \"eventId\": $json.id, \"link\": $json.htmlLink } }}",
+        "options": {}
+      },
+      "id": "0d7a483d-4769-4128-97eb-2351e111c2f1",
+      "name": "Booked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"booked\": false, \"reason\": \"That time is not free\" } }}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "id": "8dd8aa7c-a2ca-4ba6-ae5f-1ce1a73c1f6e",
+      "name": "Slot Taken",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        680,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Booking Request": {
+      "main": [
+        [
+          {
+            "node": "Check Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Availability": {
+      "main": [
+        [
+          {
+            "node": "Slot Free?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot Free?": {
+      "main": [
+        [
+          {
+            "node": "Book the Slot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slot Taken",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book the Slot": {
+      "main": [
+        [
+          {
+            "node": "Booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

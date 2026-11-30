@@ -1,0 +1,222 @@
+{
+  "name": "WordPress: webhook to draft post",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Webhook to a WordPress draft post\n\n**Setup (about 10 minutes)**\n1. In WordPress go to Users > Profile > Application Passwords, add a name and copy the password (shown once). The site needs HTTPS for this section to appear.\n2. **Wordpress API** credential in n8n: Username, the application Password, and the Wordpress URL (https://yoursite.com, no /wp-json).\n3. **New Post Webhook**: POST JSON with title, content and (optional) slug.\n4. **Create Draft Post** saves it as a Draft. Pick Categories and Tags in Additional Fields if you want them.\n5. The webhook answers with the new post ID, or a 400 error when the title is missing.\n\nReview drafts in WordPress before you publish.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 540,
+        "color": 7
+      },
+      "id": "9ccce4d2-19f6-4698-b928-586aca426b73",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wordpress-new-draft",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "7e42dec5-077b-4114-9b1e-2ff1b1c90f0a",
+      "name": "New Post Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "52227bd5-35bb-43c7-8713-d4284c928966"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c72a3a54-e133-4a91-a8ae-c3cb9dbd7330",
+              "name": "title",
+              "value": "={{ ($json.body.title || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "9447d439-328f-4c03-af60-eb9371e04859",
+              "name": "content",
+              "value": "={{ $json.body.content || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "1f441b9a-fb0d-4e16-b874-3530c881e4c4",
+              "name": "slug",
+              "value": "={{ $json.body.slug || \"\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "408d0677-64d6-43d7-90fc-917169312375",
+      "name": "Clean Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b331aaf6-1d57-4e84-bfd4-a0eaab8ba432",
+              "leftValue": "={{ $json.title }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "7009f80f-2a44-4f04-98ac-93f017a919f4",
+      "name": "Has Title?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "post",
+        "operation": "create",
+        "title": "={{ $('Clean Fields').item.json.title }}",
+        "additionalFields": {
+          "content": "={{ $('Clean Fields').item.json.content }}",
+          "slug": "={{ $('Clean Fields').item.json.slug }}",
+          "status": "draft"
+        }
+      },
+      "id": "adfd572a-25b9-4d6c-b1db-cb0efe38e471",
+      "name": "Create Draft Post",
+      "type": "n8n-nodes-base.wordpress",
+      "typeVersion": 1,
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"id\": $json.id, \"status\": $json.status } }}",
+        "options": {}
+      },
+      "id": "6865a0aa-d14d-4690-8832-f92f743cb00b",
+      "name": "Return Post ID",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"error\": \"title is required\" } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "68488136-b66d-4b3e-9105-062bc86b36ab",
+      "name": "Return Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        680,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "New Post Webhook": {
+      "main": [
+        [
+          {
+            "node": "Clean Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Fields": {
+      "main": [
+        [
+          {
+            "node": "Has Title?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Title?": {
+      "main": [
+        [
+          {
+            "node": "Create Draft Post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Draft Post": {
+      "main": [
+        [
+          {
+            "node": "Return Post ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

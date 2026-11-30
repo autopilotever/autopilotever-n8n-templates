@@ -1,0 +1,223 @@
+{
+  "name": "QuickBooks Online webhook: Slack alert when an invoice is paid",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Invoice paid alert from a QuickBooks webhook\n\n**Setup (about 20 minutes)**\n1. **QuickBooks Event** (Webhook, POST): publish the workflow and copy the production URL.\n2. In your Intuit developer app, open **Webhooks**, paste the URL as the endpoint and pick the **Invoice** entity. Sandbox and Production are set up separately.\n3. The Webhook node answers right away (Respond: Immediately). Intuit expects a fast HTTP 200 and retries if it does not get one.\n4. **One Event per Item** splits the list Intuit sends. **Invoice Event?** keeps invoice events only. Check the field names (`type`, `intuitentityid`) against a real test event from your app first: Intuit has changed the payload format before.\n5. **Get Invoice** reads the full invoice by ID (QuickBooks Online credential).\n6. **Post to Slack**: Slack credential and channel (default `#billing`).\n\nIntuit signs every webhook request. Add a signature check before you rely on this in production.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 560,
+        "color": 7
+      },
+      "id": "995a6313-b45f-4e57-944a-6f32be3ae8a4",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "quickbooks-events",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "9c6f1be5-07ae-4071-bbe4-dd206e1d4cdb",
+      "name": "QuickBooks Event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "c5fe25d7-0a20-413c-9f2c-9a377a91440e"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "body",
+        "options": {}
+      },
+      "id": "cb698a58-9dd4-48e0-8b53-55360625336a",
+      "name": "One Event per Item",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fefa5276-bd02-47c3-b6c2-e731c1d8b5b5",
+              "leftValue": "={{ $json.type }}",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              },
+              "rightValue": "qbo.invoice."
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "b159b700-1842-4b08-bea2-cb72e316910d",
+      "name": "Invoice Event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "invoice",
+        "operation": "get",
+        "invoiceId": "={{ $json.intuitentityid }}"
+      },
+      "id": "4bb3a0f8-665b-4567-a1c6-ee19f7e88b2c",
+      "name": "Get Invoice",
+      "type": "n8n-nodes-base.quickbooks",
+      "typeVersion": 1,
+      "position": [
+        660,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "636430d0-4f29-48f8-9597-2d28afbafab7",
+              "leftValue": "={{ Number($json.Balance) }}",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "4204211e-4eb0-4c9c-b8e2-e6526cedcfb5",
+      "name": "Paid in Full?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#billing",
+          "mode": "name"
+        },
+        "text": "=Invoice {{ $json.DocNumber }} from {{ $json.CustomerRef.name }} is paid in full ({{ $json.TotalAmt }} USD).",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "a01749ac-c471-4f64-9a38-f791e9a4e840",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1100,
+        60
+      ]
+    }
+  ],
+  "connections": {
+    "QuickBooks Event": {
+      "main": [
+        [
+          {
+            "node": "One Event per Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Event per Item": {
+      "main": [
+        [
+          {
+            "node": "Invoice Event?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice Event?": {
+      "main": [
+        [
+          {
+            "node": "Get Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Invoice": {
+      "main": [
+        [
+          {
+            "node": "Paid in Full?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paid in Full?": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

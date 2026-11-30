@@ -1,0 +1,297 @@
+{
+  "name": "AI agent memory: webhook agent with Postgres Chat Memory per user",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Webhook agent with Postgres Chat Memory\n\n**Setup (about 15 minutes)**\n1. **Message Webhook** and **Reset Webhook**: Header Auth credential (for example `X-API-Key`).\n2. Send POST JSON `{\"userId\": \"customer-123\", \"message\": \"Hi\"}`. **Session Fields** turns `userId` into the session ID, so every user (phone number, email, CRM ID) gets their own history.\n3. **Postgres Chat Memory** and **Reset Memory**: add your Postgres credential. Table `n8n_chat_histories` (node default) is created if it does not exist. Context Window Length = 10.\n4. **OpenAI Chat Model**: add your OpenAI credential.\n5. **Reset Webhook** (POST `{\"userId\": \"customer-123\"}`) runs **Chat Memory Manager** with Delete Messages > All Messages for that user.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 520,
+        "color": 7
+      },
+      "id": "76da4953-e531-43ee-86b6-f74e2951ea96",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agent-message",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "25c240fa-af4a-4065-8505-b72b140aa548",
+      "name": "Message Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "7798b18d-9cad-476b-88d8-39ea8355243f"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f122251b-fda8-40b0-b0f9-3af487c75f59",
+              "name": "sessionId",
+              "value": "={{ $json.body.userId }}",
+              "type": "string"
+            },
+            {
+              "id": "3033eac2-ea4f-4c94-8c64-d7bdcb6ea5b1",
+              "name": "chatInput",
+              "value": "={{ $json.body.message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d25b731c-d60a-477e-9121-297ff22baf05",
+      "name": "Session Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "You answer customer messages for a small business. Keep replies under 80 words. Use the earlier messages of this customer when they matter."
+        }
+      },
+      "id": "aa43c529-bdeb-42c0-9dda-72322878cb90",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "7f57c26d-9367-4c1a-80d8-a21295dfdf56",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        380,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Session Fields').item.json.sessionId }}",
+        "tableName": "n8n_chat_histories",
+        "contextWindowLength": 10
+      },
+      "id": "f31bac20-f940-47f0-abea-ad2fc1d1207d",
+      "name": "Postgres Chat Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        580,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"reply\": $json.output } }}",
+        "options": {}
+      },
+      "id": "0c9b4e0d-c91d-46a0-8fab-38e509cd1ecc",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        820,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agent-reset",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "931c41de-8107-4f16-864e-7238ad3c618f",
+      "name": "Reset Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        520
+      ],
+      "webhookId": "72c1808a-043c-4b44-82f6-1a61142308e8"
+    },
+    {
+      "parameters": {
+        "mode": "delete",
+        "deleteMode": "all"
+      },
+      "id": "3cd7728c-1149-4546-8be2-fc62a3e2e916",
+      "name": "Chat Memory Manager",
+      "type": "@n8n/n8n-nodes-langchain.memoryManager",
+      "typeVersion": 1.1,
+      "position": [
+        260,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.body.userId }}",
+        "tableName": "n8n_chat_histories",
+        "contextWindowLength": 10
+      },
+      "id": "080aae38-7291-4847-b2e3-ad33fa44e286",
+      "name": "Reset Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        260,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"reset\": true } }}",
+        "options": {}
+      },
+      "id": "ba4549c9-8664-48ec-a62d-3a6ae09bd89a",
+      "name": "Confirm Reset",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        520,
+        520
+      ]
+    }
+  ],
+  "connections": {
+    "Message Webhook": {
+      "main": [
+        [
+          {
+            "node": "Session Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Session Fields": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset Webhook": {
+      "main": [
+        [
+          {
+            "node": "Chat Memory Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory Manager": {
+      "main": [
+        [
+          {
+            "node": "Confirm Reset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Chat Memory Manager",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

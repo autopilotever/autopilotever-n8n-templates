@@ -1,0 +1,167 @@
+{
+  "name": "Code node patterns: clean each item, group and total, read other nodes",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Code node patterns\n\n**Setup (about 2 minutes)**\nNo credentials needed. Click Execute workflow and open each Code node to see input and output.\n\n1. **Sample Orders** (Edit Fields, JSON) holds 6 test orders. Replace it with your real source.\n2. **Split Orders** turns the array into 6 items.\n3. **Clean Each Order** runs once for each item: trims and title-cases the name, lowercases the email, flags orders of 100 or more.\n4. **Total per Customer** runs once for all items: merges duplicates by email, sums the amounts, sorts by total and keeps `pairedItem` so item linking still works.\n5. **Summary** reads another node with `$('Sample Orders')` and the first input item with `$input.first()`.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 520,
+        "color": 7
+      },
+      "id": "00cbad29-827c-4025-beab-2a382cb29847",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -320
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "02c5bc3d-4d03-4d5d-9999-b7347db08afa",
+      "name": "Run Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"orders\": [\n    { \"name\": \" Ana Lopez \", \"email\": \"ANA@example.com\", \"amount\": 120 },\n    { \"name\": \"Ben Carter\", \"email\": \"ben@example.com\", \"amount\": 45.5 },\n    { \"name\": \"ana lopez\", \"email\": \"ana@example.com \", \"amount\": 80 },\n    { \"name\": \"Cara Diaz\", \"email\": \"cara@example.com\", \"amount\": 310 },\n    { \"name\": \"Dev Patel\", \"email\": \"dev@example.com\", \"amount\": 19.99 },\n    { \"name\": \"Ben Carter\", \"email\": \"ben@example.com\", \"amount\": 60 }\n  ]\n}",
+        "options": {}
+      },
+      "id": "fd04b8af-b1fc-403e-b4b1-8e001fd20c8c",
+      "name": "Sample Orders",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        20,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "orders",
+        "options": {}
+      },
+      "id": "44d014d1-e886-4031-871b-31a2d1385094",
+      "name": "Split Orders",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Run Once for Each Item: $json is the current item\nconst name = String($json.name || '').trim();\nreturn {\n  json: {\n    name: name.replace(/\\b\\w/g, c => c.toUpperCase()),\n    email: String($json.email || '').trim().toLowerCase(),\n    amount: Number($json.amount) || 0,\n    isLarge: Number($json.amount) >= 100,\n  },\n};"
+      },
+      "id": "76ea07cd-0967-441b-8a6e-e39ffa5a15ed",
+      "name": "Clean Each Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Run Once for All Items: one total per customer email\nconst totals = {};\n$input.all().forEach((item, index) => {\n  const { email, name, amount } = item.json;\n  if (!totals[email]) {\n    totals[email] = { email, name, orders: 0, total: 0, firstIndex: index };\n  }\n  totals[email].orders += 1;\n  totals[email].total += amount;\n});\n\nreturn Object.values(totals)\n  .sort((a, b) => b.total - a.total)\n  .map(t => ({\n    json: {\n      email: t.email,\n      name: t.name,\n      orders: t.orders,\n      total: Math.round(t.total * 100) / 100,\n      checkedAt: $now.toISO(),\n    },\n    pairedItem: t.firstIndex,\n  }));"
+      },
+      "id": "14e8f472-653b-45ce-855d-416dee93e24c",
+      "name": "Total per Customer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read other nodes: $('Node name').all() and $input.first()\nconst raw = $('Sample Orders').first().json.orders.length;\nconst customers = $input.all().length;\nconst top = $input.first().json;\nreturn [{\n  json: {\n    ordersIn: raw,\n    customers,\n    duplicatesMerged: raw - customers,\n    topCustomer: top.name,\n    topTotal: top.total,\n  },\n}];"
+      },
+      "id": "e9c7e24f-381c-4349-be33-61c79dfd7343",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run Test": {
+      "main": [
+        [
+          {
+            "node": "Sample Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Orders": {
+      "main": [
+        [
+          {
+            "node": "Split Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Orders": {
+      "main": [
+        [
+          {
+            "node": "Clean Each Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Each Order": {
+      "main": [
+        [
+          {
+            "node": "Total per Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Total per Customer": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

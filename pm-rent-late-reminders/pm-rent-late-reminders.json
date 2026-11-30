@@ -1,0 +1,409 @@
+{
+  "name": "Property management: late rent reminders with Slack approval before the second notice",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Late rent reminders\n\n**Setup (about 20 minutes)**\n1. **Weekdays 9 AM** runs in the workflow timezone. Publish the workflow.\n2. **Get Rent Ledger** reads a **Rent** sheet with the columns **Unit, Tenant, Email, Due Date, Amount, Paid, Reminder Stage**. Set Paid to `yes` when rent comes in.\n3. **Past Due Rent**: unpaid rows past the grace period (5 days, edit `GRACE`). Stage 0 gets a friendly reminder; stage 1 and at least 10 days late goes to a person first.\n4. **Approve Second Notice** asks in `#rent` with Approve / Decline buttons and waits up to 24 hours. No answer = no email.\n5. **Save Stage** writes the new Reminder Stage (matches on Unit). Reset it to 0 each month.\n\nLate fees and formal notices follow your lease and state law. These emails are reminders, not legal notices, and are not legal advice.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 620,
+        "width": 600,
+        "color": 7
+      },
+      "id": "84dc2b2f-dc6b-48b2-a923-d59b045f2a1a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -720
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "73042cff-a8af-479a-aa40-b1b3e174e92c",
+      "name": "Weekdays 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "2f11c621-78b4-46a6-a23d-2b3ab136214d",
+      "name": "Get Rent Ledger",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const GRACE = 5;\nconst DAY = 24 * 60 * 60 * 1000;\nconst today = new Date(new Date().toISOString().slice(0, 10));\nconst out = [];\nfor (const { json: r } of $input.all()) {\n  if (String(r.Paid || '').trim().toLowerCase() === 'yes' || !r.Email) continue;\n  const due = new Date(String(r['Due Date'] || '').slice(0, 10));\n  if (isNaN(due)) continue;\n  const late = Math.round((today - due) / DAY);\n  const stage = Number(r['Reminder Stage']) || 0;\n  if (late <= GRACE || stage >= 2) continue;\n  if (stage === 1 && late < 10) continue;\n  out.push({ json: { unit: String(r.Unit), tenant: r.Tenant || 'there', email: r.Email,\n    amount: r.Amount, dueDate: String(r['Due Date']).slice(0, 10), daysLate: late,\n    first: stage === 0, nextStage: stage + 1 } });\n}\nreturn out;"
+      },
+      "id": "45952c37-f7e5-4812-9b9c-36096976dc1b",
+      "name": "Past Due Rent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2a37e1fd-808f-480f-9709-e08e0de51ed0",
+              "leftValue": "={{ $json.first }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "2f99387f-f005-4b21-bb01-1180ad94e084",
+      "name": "First Reminder?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Rent reminder for unit {{ $json.unit }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.tenant }},\n\nOur records show the rent of {{ $json.amount }} due on {{ $json.dueDate }} has not come in yet. If you already paid, thank you, please ignore this email. If something is wrong, reply and we can talk.\n\n[Your name]\n[Company name] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "99db3d63-92ba-4e46-b217-f339b7aa2be5",
+      "name": "Friendly Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        0
+      ],
+      "webhookId": "565808df-5fa2-468e-b2a2-ad6485e95406"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#rent",
+          "mode": "name"
+        },
+        "message": "=Unit {{ $json.unit }} ({{ $json.tenant }}) is {{ $json.daysLate }} days late on {{ $json.amount }}. Send the second reminder email?",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "id": "d1f7c677-87af-4654-bf19-0279d0c90fd0",
+      "name": "Approve Second Notice",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        900,
+        260
+      ],
+      "webhookId": "9efdfce0-0974-4a8f-bec7-c650850b0ab6"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8504369a-0eb4-471f-92e0-08f045a8a0f5",
+              "leftValue": "={{ $json.data.approved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "5ad8352c-014f-4373-84db-f679668e6a78",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Past Due Rent').item.json.email }}",
+        "subject": "=Second reminder: rent for unit {{ $('Past Due Rent').item.json.unit }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Past Due Rent').item.json.tenant }},\n\nThe rent of {{ $('Past Due Rent').item.json.amount }} due on {{ $('Past Due Rent').item.json.dueDate }} is still open. Please pay or reply by the end of the week so we can find a plan together.\n\n[Your name]\n[Company name] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "06a256c3-d35a-4fd6-9db2-962c7c2cc6e3",
+      "name": "Second Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        260
+      ],
+      "webhookId": "71cd71b3-d515-472d-9545-99466722da30"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "38635c08-3354-406b-b501-20b94fd8e1ac",
+              "name": "Unit",
+              "value": "={{ $('Past Due Rent').item.json.unit }}",
+              "type": "string"
+            },
+            {
+              "id": "9fa8faf5-3175-4734-8e17-dfde990abe4b",
+              "name": "Reminder Stage",
+              "value": "={{ $('Past Due Rent').item.json.nextStage }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b8226f68-95e4-4695-a952-f0673f28f900",
+      "name": "Stage Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1560,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Unit"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "f4499b11-f27f-4390-bb0d-920867fadb4b",
+      "name": "Save Stage",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1780,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Weekdays 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Rent Ledger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Rent Ledger": {
+      "main": [
+        [
+          {
+            "node": "Past Due Rent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Past Due Rent": {
+      "main": [
+        [
+          {
+            "node": "First Reminder?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First Reminder?": {
+      "main": [
+        [
+          {
+            "node": "Friendly Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Approve Second Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve Second Notice": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Second Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Friendly Reminder": {
+      "main": [
+        [
+          {
+            "node": "Stage Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Second Reminder": {
+      "main": [
+        [
+          {
+            "node": "Stage Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage Row": {
+      "main": [
+        [
+          {
+            "node": "Save Stage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,196 @@
+{
+  "name": "Shopify review request 7 days after fulfillment",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Review request email after fulfillment\n\n**Setup**\n1. **Order Fulfilled** (Shopify Trigger): add a **Shopify OAuth2 API** credential (Client ID and Client Secret of your app from the Shopify Dev Dashboard, plus the shop subdomain). Topic is **orders/fulfilled**.\n2. Publish the workflow: n8n registers the webhook in Shopify. Your n8n URL must be public HTTPS.\n3. **Wait 7 Days**: change the delay to fit your shipping times. The execution waits in n8n and resumes on its own.\n4. **Send Review Request** (Gmail): add your credential, put your review page link in the text.\n\nOrders without an email address are skipped. Only email customers who agreed to hear from you.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 420,
+        "width": 480,
+        "color": 7
+      },
+      "id": "4eb11ee6-9ccc-48b7-92d3-b4ba07ef32b2",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "topic": "orders/fulfilled"
+      },
+      "id": "53377879-89c8-4cf4-8a87-6b4cb50c202a",
+      "name": "Order Fulfilled",
+      "type": "n8n-nodes-base.shopifyTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "e968bbc0-a5be-4a0a-8f28-41fec71192ca"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "18fcc079-e980-4d3d-8ec5-4c259c2f757f",
+              "name": "Email",
+              "value": "={{ $json.email || ($json.customer || {}).email || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "bac7dc21-a430-4694-b4c3-eda14192a300",
+              "name": "First Name",
+              "value": "={{ ($json.customer || {}).first_name || \"there\" }}",
+              "type": "string"
+            },
+            {
+              "id": "76c3d31f-c75c-4fd2-a8a1-a9a1c23e3614",
+              "name": "Order",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "758d4113-aa81-4919-99f6-03c02eaf0692",
+      "name": "Customer Details",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b9b001ff-b0b1-4829-810e-f70b98b1fca0",
+              "leftValue": "={{ $json.Email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "0cba818f-504d-467f-868c-769b60241483",
+      "name": "Has Email",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 7,
+        "unit": "days"
+      },
+      "id": "76ffd0e0-b2e7-43fc-b23b-aaaf816c507e",
+      "name": "Wait 7 Days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        100
+      ],
+      "webhookId": "90b4dd95-1b5a-4fd6-ba56-0622e73ca89c"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.Email }}",
+        "subject": "=How is your order {{ $json.Order }}?",
+        "emailType": "text",
+        "message": "=Hi {{ $json[\"First Name\"] }},\n\nYour order {{ $json.Order }} arrived about a week ago. If you have a minute, we would love a short review:\n\n(your review page link)\n\nIf anything is wrong with the order, just reply to this email and we will fix it.\n\nThanks",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6edfa78d-311b-4f84-930e-6147f60e72a8",
+      "name": "Send Review Request",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        100
+      ],
+      "webhookId": "ba83a5e4-3e77-49bf-8bec-5bb80016be85"
+    }
+  ],
+  "connections": {
+    "Order Fulfilled": {
+      "main": [
+        [
+          {
+            "node": "Customer Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Details": {
+      "main": [
+        [
+          {
+            "node": "Has Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Email": {
+      "main": [
+        [
+          {
+            "node": "Wait 7 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 7 Days": {
+      "main": [
+        [
+          {
+            "node": "Send Review Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

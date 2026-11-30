@@ -1,0 +1,176 @@
+{
+  "name": "Airtable: save form leads without duplicates (Create or Update on Email)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Form leads to Airtable without duplicates\n\n**Setup (about 10 minutes)**\n1. **Airtable table** with the fields **Name, Email, Source, Last Seen** (Email as single line text).\n2. **Airtable credential**: personal access token with the scopes `data.records:read`, `data.records:write`, `schema.bases:read`, and access to this base. OAuth2 also works.\n3. **Save Lead**: pick Base and Table from the list. Operation **Create or Update** matches on **Email**, so the same person never gets two rows.\n4. **New Lead** is a Webhook (POST) with the fields `name, email, source`. **Reply OK** answers the form after the row is saved.\n\nAirtable allows 5 requests per second per base. For big imports add a Loop Over Items + Wait.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 520,
+        "width": 560,
+        "color": 7
+      },
+      "id": "f444cb8e-f8c3-4157-a4c7-6da6cf4dd8fd",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -600
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "airtable-lead",
+        "options": {},
+        "responseMode": "responseNode"
+      },
+      "id": "f1c84afe-4d10-4d4d-815b-f4892f964829",
+      "name": "New Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "18fccb29-ee55-4a39-a4e3-9d12f5bb8226"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "42924121-2caf-4c7e-a5e1-13c52028a43d",
+              "name": "Name",
+              "value": "={{ ($json.body.name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "550aa335-81c0-4563-b718-c074073a2c8e",
+              "name": "Email",
+              "value": "={{ ($json.body.email || \"\").trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "e42629eb-170b-4238-a2a2-9a8a6adeabd7",
+              "name": "Source",
+              "value": "={{ $json.body.source || \"website\" }}",
+              "type": "string"
+            },
+            {
+              "id": "281041e5-97ac-4173-8e11-7d213cc2c3fa",
+              "name": "Last Seen",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "16b269f2-a5ca-43ca-848c-146518ce2929",
+      "name": "Clean Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "airtableTokenApi",
+        "resource": "record",
+        "operation": "upsert",
+        "base": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "table": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": []
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "id": "2a52dd6a-f398-461f-a79e-3a9397845bb3",
+      "name": "Save Lead",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"id\": $json.id } }}",
+        "options": {}
+      },
+      "id": "428ce1cc-c103-45d7-8675-b1a2c69bb5fe",
+      "name": "Reply OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead": {
+      "main": [
+        [
+          {
+            "node": "Clean Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Lead": {
+      "main": [
+        [
+          {
+            "node": "Save Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Lead": {
+      "main": [
+        [
+          {
+            "node": "Reply OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

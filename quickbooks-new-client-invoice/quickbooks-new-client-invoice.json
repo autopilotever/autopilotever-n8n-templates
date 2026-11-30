@@ -1,0 +1,296 @@
+{
+  "name": "QuickBooks Online: new client form to customer, invoice and email",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New job form to a sent QuickBooks invoice\n\n**Setup (about 20 minutes)**\n1. **QuickBooks Online credential** (OAuth2): create an app at developer.intuit.com, copy Client ID and Client Secret, paste the OAuth Redirect URL from n8n under Keys & OAuth, pick Sandbox first, then Production.\n2. **New Job Form**: publish and share the form URL, or swap it for your own webhook with the same fields.\n3. **Find Customer** looks the client up by display name, so a repeat client is not created twice.\n4. **Create Invoice**: pick the product or service in the line item (Item). Due date is 14 days from today, change it if you like.\n5. **Email Invoice** sends it through QuickBooks to the address from the form.\n6. **Tell the Team**: Slack credential and channel (default `#billing`).\n\nTest in a Sandbox company first.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 540,
+        "color": 7
+      },
+      "id": "66f2a571-0306-4e15-af81-8f5aaf88ceb2",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "New job",
+        "formDescription": "Creates the client in QuickBooks Online and emails the invoice.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Client name (as it should appear on the invoice)",
+              "fieldName": "clientName",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company",
+              "fieldName": "company",
+              "fieldType": "text",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Billing email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "What was the job?",
+              "fieldName": "description",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "e.g. Website maintenance, October"
+            },
+            {
+              "fieldLabel": "Amount (USD)",
+              "fieldName": "amount",
+              "fieldType": "number",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "9955f5dd-f542-4637-bff5-4c05bad024f1",
+      "name": "New Job Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "07317477-07f3-4000-838c-a14a89a2dc7c"
+    },
+    {
+      "parameters": {
+        "resource": "customer",
+        "operation": "getAll",
+        "limit": 1,
+        "filters": {
+          "query": "=WHERE DisplayName = '{{ $json.clientName.replace(/'/g, \"\\\\'\") }}'"
+        }
+      },
+      "id": "3e938c15-1d5b-4271-a495-484429886c70",
+      "name": "Find Customer",
+      "type": "n8n-nodes-base.quickbooks",
+      "typeVersion": 1,
+      "position": [
+        220,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "79e8fabe-00d3-434d-a5fd-fcda9759f162",
+              "leftValue": "={{ $json.Id }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "694c3ab4-6c72-4d8c-b314-5a7f2e6dfcfb",
+      "name": "Customer Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "customer",
+        "operation": "create",
+        "displayName": "={{ $('New Job Form').item.json.clientName }}",
+        "additionalFields": {
+          "CompanyName": "={{ $('New Job Form').item.json.company || \"\" }}",
+          "PrimaryEmailAddr": "={{ $('New Job Form').item.json.email }}"
+        }
+      },
+      "id": "ac737ea2-f444-4e30-a081-3ddd0764c36a",
+      "name": "Create Customer",
+      "type": "n8n-nodes-base.quickbooks",
+      "typeVersion": 1,
+      "position": [
+        660,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "invoice",
+        "operation": "create",
+        "CustomerRef": "={{ $json.Id }}",
+        "Line": [
+          {
+            "DetailType": "SalesItemLineDetail",
+            "itemId": "",
+            "Description": "={{ $('New Job Form').item.json.description }}",
+            "Amount": "={{ Number($('New Job Form').item.json.amount) }}",
+            "Qty": 1
+          }
+        ],
+        "additionalFields": {
+          "BillEmail": "={{ $('New Job Form').item.json.email }}",
+          "DueDate": "={{ $today.plus({ days: 14 }).toFormat(\"yyyy-MM-dd\") }}"
+        }
+      },
+      "id": "7aceb3f7-9e4e-4f14-9128-fe68bfec45f7",
+      "name": "Create Invoice",
+      "type": "n8n-nodes-base.quickbooks",
+      "typeVersion": 1,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "invoice",
+        "operation": "send",
+        "invoiceId": "={{ $json.Id }}",
+        "email": "={{ $('New Job Form').item.json.email }}"
+      },
+      "id": "05a0945f-ee13-48e3-89be-5c487ac28c7e",
+      "name": "Email Invoice",
+      "type": "n8n-nodes-base.quickbooks",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#billing",
+          "mode": "name"
+        },
+        "text": "=Invoice {{ $json.DocNumber }} sent to {{ $('New Job Form').item.json.clientName }}: {{ $json.TotalAmt }} USD, due {{ $json.DueDate }}.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "2c2a2a25-d37a-4764-9d78-a7916436902b",
+      "name": "Tell the Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1320,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Job Form": {
+      "main": [
+        [
+          {
+            "node": "Find Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Customer": {
+      "main": [
+        [
+          {
+            "node": "Customer Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Exists?": {
+      "main": [
+        [
+          {
+            "node": "Create Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Customer": {
+      "main": [
+        [
+          {
+            "node": "Create Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Invoice": {
+      "main": [
+        [
+          {
+            "node": "Email Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Invoice": {
+      "main": [
+        [
+          {
+            "node": "Tell the Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

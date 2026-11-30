@@ -1,0 +1,167 @@
+{
+  "name": "Gmail emails to a Google Sheets log",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Gmail to Google Sheets log (no duplicates)\n\n**Setup**\n1. Sheet headers in row 1: **Message ID, Date, From, Subject, Snippet, Link**.\n2. **New Matching Email** (Gmail Trigger): add your Gmail credential. Change the search in **Filters > Search** (default `label:invoices`) to the emails you want to log. Checks every 5 minutes.\n3. **Log Email**: pick spreadsheet and sheet. Matched on **Message ID**, so the same email never becomes two rows.\n\nThis is the n8n version of the classic two-step Zap \"Gmail new email > Google Sheets create row\".\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 380,
+        "width": 480,
+        "color": 7
+      },
+      "id": "cb00bc7f-da06-4ab7-9abe-924b495d6a99",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": true,
+        "filters": {
+          "q": "label:invoices"
+        }
+      },
+      "id": "84f4c3e2-9c81-430d-80d0-9b5a0be88ebe",
+      "name": "New Matching Email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1ffbb946-07fc-4375-819c-9951b7887c92",
+              "name": "Message ID",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "a8ba3272-65b3-41d9-a93f-c0cd0f118fb0",
+              "name": "Date",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            },
+            {
+              "id": "b4441ff1-b1f3-43af-a1a8-8fc20595d731",
+              "name": "From",
+              "value": "={{ $json.From }}",
+              "type": "string"
+            },
+            {
+              "id": "90ab2bea-679e-4817-a97d-9f9ecca3367b",
+              "name": "Subject",
+              "value": "={{ $json.Subject }}",
+              "type": "string"
+            },
+            {
+              "id": "515ada2d-2eea-45b4-b9f3-952e832ec442",
+              "name": "Snippet",
+              "value": "={{ $json.snippet }}",
+              "type": "string"
+            },
+            {
+              "id": "e45a06b4-f00f-48b7-95ed-a0ab24e7b81b",
+              "name": "Link",
+              "value": "={{ \"https://mail.google.com/mail/u/0/#all/\" + $json.threadId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9756b272-fb59-4115-b1ae-630c18672929",
+      "name": "Pick Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Message ID"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "6ba11fa5-e3c4-4ee6-9cf5-bfd9fdd9240d",
+      "name": "Log Email",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Matching Email": {
+      "main": [
+        [
+          {
+            "node": "Pick Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Fields": {
+      "main": [
+        [
+          {
+            "node": "Log Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,231 @@
+{
+  "name": "Slack approval for expense requests",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Expense request approved in Slack\n\n**Setup**\n1. **Expense Form** (n8n Form Trigger): publish and share the form URL with your team.\n2. **Ask for Approval** (Slack, Send and Wait for Response): add a Slack credential and pick the channel (default `#approvals`). The message gets Approve and Decline buttons. The workflow waits up to 2 days, then continues as not approved.\n3. **Approved?** checks the button that was clicked.\n4. **Tell Requester** nodes (Gmail): add your Gmail credential.\n\nThis is the n8n version of a Zap with Slack's Request Approval action. No task count: one form = one execution.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 440,
+        "width": 500,
+        "color": 7
+      },
+      "id": "ae20c0c7-ba1e-419d-9a29-5e26a4c67d56",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Expense request",
+        "formDescription": "Your manager approves or declines this in Slack.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Your name",
+              "fieldName": "name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Work email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Amount (USD)",
+              "fieldName": "amount",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "What is it for?",
+              "fieldName": "reason",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "fa098344-52f9-4eec-a96e-37ca68a33fd0",
+      "name": "Expense Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "3619b765-8af9-451f-9872-732f0f4a3d7b"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#approvals",
+          "mode": "name"
+        },
+        "message": "=*Expense request* from {{ $json.name }}\nAmount: ${{ $json.amount }}\nFor: {{ $json.reason }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve",
+            "disapproveLabel": "Decline"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 2,
+              "resumeUnit": "days"
+            }
+          }
+        }
+      },
+      "id": "15a83688-290c-462d-8c23-14956f6e9c3d",
+      "name": "Ask for Approval",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        240,
+        100
+      ],
+      "webhookId": "f9518d4b-b4f5-407e-91f7-5e49dfd617f3"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "face291b-ec7f-4f85-a824-206d96117f7a",
+              "leftValue": "={{ $json.data.approved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "35cadf02-75ea-456a-92f0-e360fbef327a",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Expense Form').item.json.email }}",
+        "subject": "=Approved: ${{ $('Expense Form').item.json.amount }} expense",
+        "emailType": "text",
+        "message": "=Hi {{ $('Expense Form').item.json.name }},\n\nYour expense request (${{ $('Expense Form').item.json.amount }}, {{ $('Expense Form').item.json.reason }}) was approved.\n\nThanks",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c1477792-4039-4c41-9c36-e2d700038404",
+      "name": "Tell Requester: Approved",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "webhookId": "efe01872-956b-4938-9121-f06ac38301a2"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Expense Form').item.json.email }}",
+        "subject": "=Not approved: ${{ $('Expense Form').item.json.amount }} expense",
+        "emailType": "text",
+        "message": "=Hi {{ $('Expense Form').item.json.name }},\n\nYour expense request (${{ $('Expense Form').item.json.amount }}) was declined or not answered within 2 days. Talk to your manager if you have questions.\n\nThanks",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "dfabdfbb-e26e-430c-8fde-bc53030ad8cb",
+      "name": "Tell Requester: Declined",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        220
+      ],
+      "webhookId": "37bfa823-18d2-4ec0-8eae-41ba42e08f00"
+    }
+  ],
+  "connections": {
+    "Expense Form": {
+      "main": [
+        [
+          {
+            "node": "Ask for Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask for Approval": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Tell Requester: Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tell Requester: Declined",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

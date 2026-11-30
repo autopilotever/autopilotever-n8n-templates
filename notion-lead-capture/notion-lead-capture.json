@@ -1,0 +1,301 @@
+{
+  "name": "Lead capture to Notion CRM with Slack alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lead capture to Notion CRM (no duplicates)\n\n**Setup (about 15 minutes)**\n1. Notion database properties: **Name** (title), **Email** (email), **Company** (text), **Source** (text), **Status** (select with a \"New lead\" option), **Created** (date). Keep these names or change the property list in both Notion nodes.\n2. Give your Notion connection access to the database (database ••• menu > Connections).\n3. Add your **Notion API** credential to both Notion nodes and pick the database under **Data Source**.\n4. Add your Slack credential and channel (default `#sales`).\n5. Publish, then send your form tool to the production Webhook URL (POST with name, email, company, source).\n\nA lead whose email is already in Notion goes to \"Already in CRM\" and nothing is created.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 480,
+        "color": 7
+      },
+      "id": "b709d064-97a6-45d8-a0ac-d65c67fbcad6",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "notion-lead-capture",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "d2e4f2a2-1c3a-4e95-9766-f19cc64a1050",
+      "name": "New Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "6f594e32-2787-47aa-8fe4-4600ac8c9f36"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "19992395-72e9-4622-aecc-fd878fd2682e",
+              "name": "name",
+              "value": "={{ ($json.body.name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "4e1d1f18-b0d5-41fd-b832-d57d92111b56",
+              "name": "email",
+              "value": "={{ ($json.body.email || \"\").toLowerCase().trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "572bb591-0cce-4710-9219-3e6a85b3f01c",
+              "name": "company",
+              "value": "={{ $json.body.company || \"Unknown\" }}",
+              "type": "string"
+            },
+            {
+              "id": "41135a19-d3a2-4efc-8100-bd9b52fec8d9",
+              "name": "source",
+              "value": "={{ $json.body.source || \"Website form\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c7a26161-b653-4cce-94a9-8d15e4502bd9",
+      "name": "Clean Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "getAll",
+        "dataSourceId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "returnAll": false,
+        "limit": 1,
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "key": "Email|email",
+              "condition": "equals",
+              "richTextValue": "={{ $json.email }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "760af254-9ea1-4a90-9564-330151381ba4",
+      "name": "Find Lead by Email",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        440,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "096a55db-14c8-4b18-804b-ff1e476a9469",
+              "leftValue": "={{ $json.id }}",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "1ffc835e-192b-4192-b9de-d2ff1b180c2c",
+      "name": "Is New Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "create",
+        "dataSourceId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "title": "={{ $('Clean Fields').item.json.name }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Email|email",
+              "emailValue": "={{ $('Clean Fields').item.json.email }}"
+            },
+            {
+              "key": "Company|rich_text",
+              "textContent": "={{ $('Clean Fields').item.json.company }}"
+            },
+            {
+              "key": "Source|rich_text",
+              "textContent": "={{ $('Clean Fields').item.json.source }}"
+            },
+            {
+              "key": "Status|select",
+              "selectValue": "New lead"
+            },
+            {
+              "key": "Created|date",
+              "date": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cd18a33c-8e24-41a4-911a-f06410823be1",
+      "name": "Create Lead Page",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "=New lead: *{{ $('Clean Fields').item.json.name }}* from {{ $('Clean Fields').item.json.company }}\nSource: {{ $('Clean Fields').item.json.source }}\nNotion: {{ $json.url }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "3db883af-94bb-4989-9fbc-d586e0a3eb80",
+      "name": "Alert Sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "bb494cdc-dbdc-4d47-8c9d-6b7889c29304",
+      "name": "Already in CRM",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        900,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Clean Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Fields": {
+      "main": [
+        [
+          {
+            "node": "Find Lead by Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Lead by Email": {
+      "main": [
+        [
+          {
+            "node": "Is New Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is New Lead?": {
+      "main": [
+        [
+          {
+            "node": "Create Lead Page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already in CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Lead Page": {
+      "main": [
+        [
+          {
+            "node": "Alert Sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

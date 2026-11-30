@@ -1,0 +1,325 @@
+{
+  "name": "Outlook AI email triage: category, draft reply, mark as handled",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Outlook AI email triage\n\nEvery new unread email is sorted into a category, gets a reply saved as an Outlook **draft** when it needs one, and is then marked as read so it is never handled twice. Nothing is sent automatically.\n\n**Setup (about 20 minutes)**\n1. **New Outlook Email**, **Save Reply as Draft**, **Mark as Handled**: add one Microsoft Outlook OAuth2 credential (Azure app registration, see the article).\n2. In Outlook, create the categories **Sales, Support, Billing, Other** first (exact names), or change the list in **Triage Agent**.\n3. **OpenAI Chat Model**: add your credential. Edit the rules in the Triage Agent system message for your business.\n4. Run one test, open the execution and check the field names of **Email Text** against your real email (the full body sits under `body.content` in the Raw output).\n5. Publish. The trigger checks every minute; change Poll Times if that is too often.\n\n**Loop guard:** the trigger only reads unread mail and **Mark as Handled** runs last, after the draft exists. If a run fails, the trigger does not fetch that email again, so retry the failed execution from the Executions list.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 560,
+        "color": 7
+      },
+      "id": "097e4b68-7bfe-417f-960a-354ff2ef46c6",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -640
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "event": "messageReceived",
+        "output": "raw",
+        "filters": {
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "id": "5d310e71-f0ea-43c8-a0e5-eba7a6635d6e",
+      "name": "New Outlook Email",
+      "type": "n8n-nodes-base.microsoftOutlookTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "62e884c4-121c-444e-a2b3-5b03e9ae6f66",
+              "name": "messageId",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "91d98452-d7b2-4fa5-a451-73a42b78f3ce",
+              "name": "fromAddress",
+              "value": "={{ $json.from?.emailAddress?.address || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "6f31a3fe-258b-42aa-8738-c6a706b758fc",
+              "name": "fromName",
+              "value": "={{ $json.from?.emailAddress?.name || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "75627cd1-089a-43c0-8c6a-5fc4027d340e",
+              "name": "subject",
+              "value": "={{ $json.subject || \"(no subject)\" }}",
+              "type": "string"
+            },
+            {
+              "id": "119e70cf-d62c-48bd-b39e-33f653ab4fc4",
+              "name": "body",
+              "value": "={{ ($json.body?.content || $json.bodyPreview || \"\").replace(/<style[\\s\\S]*?<\\/style>/gi, \" \").replace(/<[^>]+>/g, \" \").replace(/&nbsp;/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, 6000) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2666614a-f288-49c7-b2da-b50830da9fa7",
+      "name": "Email Text",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=From: {{ $json.fromName }} <{{ $json.fromAddress }}>\nSubject: {{ $json.subject }}\n\nEmail:\n{{ $json.body }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You sort the incoming email of a small business and draft replies.\n\nPick exactly ONE category: Sales (new business, quotes, pricing questions), Support (a customer needs help with something they bought), Billing (invoices, payments, refunds), Other (newsletters, notifications, anything else).\n\nneeds_reply = true only when a real person wrote and expects an answer. Newsletters, receipts, automatic notifications and no-reply senders = false.\n\nWhen needs_reply is true, write reply_draft: plain text, friendly and short (under 120 words), answer only what the email asks, never invent prices, dates, policies or promises; if you do not know, say a team member will follow up. No signature. When needs_reply is false, reply_draft is an empty string.\n\nreason: one short sentence on why you picked the category.",
+          "maxIterations": 3
+        }
+      },
+      "id": "005152dc-2aeb-4b35-aa2d-fd3d454aed61",
+      "name": "Triage Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "589fc430-b580-4172-88ee-8c0a617bd6b4",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        380,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n  \"category\": \"Sales\",\n  \"needs_reply\": true,\n  \"reason\": \"Asks for a quote for 20 units\",\n  \"reply_draft\": \"Hi Sam, thanks for reaching out...\"\n}"
+      },
+      "id": "3691524d-5311-49bd-a531-da192b552618",
+      "name": "Triage Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        560,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "571761d2-8511-494f-bfe7-cf2c903cbb8b",
+              "leftValue": "={{ $json.output.needs_reply }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "505af726-b901-4b31-98cf-c68a5b2faa6d",
+      "name": "Needs a Reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        800,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "reply",
+        "messageId": {
+          "__rl": true,
+          "value": "={{ $('Email Text').item.json.messageId }}",
+          "mode": "id"
+        },
+        "replyToSenderOnly": true,
+        "message": "={{ $('Triage Agent').item.json.output.reply_draft }}",
+        "additionalFields": {
+          "bodyContentType": "Text"
+        },
+        "options": {
+          "saveAsDraft": true
+        }
+      },
+      "id": "fc0b66cc-d53d-4783-b62c-4c48d3080c3d",
+      "name": "Save Reply as Draft",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "update",
+        "messageId": {
+          "__rl": true,
+          "value": "={{ $('Email Text').item.json.messageId }}",
+          "mode": "id"
+        },
+        "updateFields": {
+          "isRead": true,
+          "categories": "={{ [ $('Triage Agent').item.json.output.category ] }}"
+        }
+      },
+      "id": "9080207b-747e-49ad-a8be-7eb5c57481bc",
+      "name": "Mark as Handled",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Outlook Email": {
+      "main": [
+        [
+          {
+            "node": "Email Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Text": {
+      "main": [
+        [
+          {
+            "node": "Triage Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Triage Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Triage Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage Agent": {
+      "main": [
+        [
+          {
+            "node": "Needs a Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs a Reply?": {
+      "main": [
+        [
+          {
+            "node": "Save Reply as Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as Handled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Reply as Draft": {
+      "main": [
+        [
+          {
+            "node": "Mark as Handled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

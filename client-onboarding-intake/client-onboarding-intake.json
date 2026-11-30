@@ -1,0 +1,672 @@
+{
+  "name": "Client onboarding: intake form, Drive folder, tracker, welcome email and reminder",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Client onboarding intake\n\n**Setup (about 20 minutes)**\n1. **Client Intake Form**: share the production URL (publish the workflow first). Field names: `client`, `email`, `company`, `projectRef`, `services`, `startDate`, `ready`.\n2. **Tracker** sheet with headers **Project Ref, Client, Email, Company, Services, Start Date, Folder, Status, Materials Received**. Pick it in **Find Project**, **Add Tracker Row** and **Check Materials** (Google Sheets credential).\n3. **Create Client Folder** / **Share With Client**: Google Drive credential, pick the parent folder (for example \"Clients\"). The client gets Writer access.\n4. **Welcome Email** / **Materials Reminder**: Gmail credential. Edit the checklist text.\n5. **Notify Team** / **Duplicate Alert**: Slack credential and channel (default `#onboarding`).\n6. **Wait 3 Days**, then **Check Materials** reads the row again. Set Materials Received to `Yes` in the sheet when the client delivers, and no reminder goes out.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 560,
+        "color": 7
+      },
+      "id": "39b72e75-aebb-4391-ba11-e11eec5d958a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Start your project",
+        "formDescription": "Tell us about your project so we can set things up.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Your name",
+              "fieldName": "client",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company",
+              "fieldName": "company",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Project reference",
+              "fieldName": "projectRef",
+              "requiredField": true,
+              "placeholder": "From your proposal, for example ACME-2026-01"
+            },
+            {
+              "fieldLabel": "Services",
+              "fieldName": "services",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Website"
+                  },
+                  {
+                    "option": "SEO"
+                  },
+                  {
+                    "option": "Paid ads"
+                  },
+                  {
+                    "option": "Automation"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Preferred start date",
+              "fieldName": "startDate",
+              "fieldType": "date"
+            },
+            {
+              "fieldLabel": "What can you send in week one?",
+              "fieldName": "ready",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Logo and brand files"
+                  },
+                  {
+                    "option": "Logins and access"
+                  },
+                  {
+                    "option": "Content and copy"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "092d108a-69ae-488a-9be4-a0d57b234ca7",
+      "name": "Client Intake Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b2ee71af-d3c3-441b-b904-c1d0ea4cae17"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Project Ref",
+              "lookupValue": "={{ $('Client Intake Form').item.json.projectRef }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "8154dd16-f547-468e-9272-7615ca997603",
+      "name": "Find Project",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d24dbb86-f22f-4cd6-b256-c73847fe629e",
+              "leftValue": "={{ $json.row_number }}",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "9c12b8c4-dd3d-4a32-98f6-dfe45e1d22bb",
+      "name": "New Project?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "={{ $('Client Intake Form').item.json.company }} {{ $('Client Intake Form').item.json.projectRef }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "root",
+          "mode": "list",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {}
+      },
+      "id": "15542387-7eff-42b2-9dd8-b4cf7b71ac31",
+      "name": "Create Client Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        680,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "operation": "share",
+        "folderNoRootId": {
+          "__rl": true,
+          "value": "={{ $('Create Client Folder').item.json.id }}",
+          "mode": "id"
+        },
+        "permissionsUi": {
+          "permissionsValues": {
+            "role": "writer",
+            "type": "user",
+            "emailAddress": "={{ $('Client Intake Form').item.json.email }}"
+          }
+        },
+        "options": {
+          "sendNotificationEmail": false
+        }
+      },
+      "id": "9a7b24cb-22e0-48b3-89a5-8985312f4458",
+      "name": "Share With Client",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        900,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Project Ref": "={{ $('Client Intake Form').item.json.projectRef }}",
+            "Client": "={{ $('Client Intake Form').item.json.client }}",
+            "Email": "={{ $('Client Intake Form').item.json.email }}",
+            "Company": "={{ $('Client Intake Form').item.json.company }}",
+            "Services": "={{ $('Client Intake Form').item.json.services }}",
+            "Start Date": "={{ $('Client Intake Form').item.json.startDate }}",
+            "Folder": "=https://drive.google.com/drive/folders/{{ $('Create Client Folder').item.json.id }}",
+            "Status": "Onboarding",
+            "Materials Received": "No"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Project Ref",
+              "displayName": "Project Ref",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Client",
+              "displayName": "Client",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Services",
+              "displayName": "Services",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Start Date",
+              "displayName": "Start Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Folder",
+              "displayName": "Folder",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Materials Received",
+              "displayName": "Materials Received",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3315e1eb-662b-4c50-8d7c-cfcf77d4ea9a",
+      "name": "Add Tracker Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Client Intake Form').item.json.email }}",
+        "subject": "=Welcome aboard, {{ $('Client Intake Form').item.json.client }}: your project folder is ready",
+        "emailType": "text",
+        "message": "=Hi {{ $('Client Intake Form').item.json.client }},\n\nThanks for choosing us. Your shared folder is ready:\nhttps://drive.google.com/drive/folders/{{ $('Create Client Folder').item.json.id }}\n\nPlease upload these in the first week:\n- Logo and brand files\n- Logins and access for the tools we work on\n- Content and copy you already have\n\nWe will book the kickoff call next.\n\nBest regards,\n[Your agency]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "22c234e5-0dd2-4cc6-bc77-901c38c059b5",
+      "name": "Welcome Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        -120
+      ],
+      "webhookId": "4cafd6f4-6ca3-40e6-9d86-13ffffbc7f9a"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#onboarding",
+          "mode": "name"
+        },
+        "text": "=New client onboarding: {{ $('Client Intake Form').item.json.company }} ({{ $('Client Intake Form').item.json.services }}), start {{ $('Client Intake Form').item.json.startDate }}. Folder shared with {{ $('Client Intake Form').item.json.email }}.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "b3daf43c-26f6-4b7e-8aeb-3a139eb060a0",
+      "name": "Notify Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1560,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 3,
+        "unit": "days"
+      },
+      "id": "3a0241e2-6c9a-445b-89a4-589830853300",
+      "name": "Wait 3 Days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1780,
+        -120
+      ],
+      "webhookId": "c5c430e5-9eaf-4f53-8b1f-fd71ae6f15d6"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Project Ref",
+              "lookupValue": "={{ $('Client Intake Form').item.json.projectRef }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "d783ba88-a0f0-4a93-9d9c-5d4cf251d570",
+      "name": "Check Materials",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2000,
+        -120
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ea6a2a22-74a2-466f-99aa-7e4ce1a6bb33",
+              "leftValue": "={{ $json[\"Materials Received\"] }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "Yes"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "f7aa8e36-6d4a-4efd-b7ce-7d115b7a53ef",
+      "name": "Materials Missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2220,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Client Intake Form').item.json.email }}",
+        "subject": "=Quick reminder: files for {{ $('Client Intake Form').item.json.projectRef }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Client Intake Form').item.json.client }},\n\nA friendly reminder to upload your brand files, logins and content to your project folder:\nhttps://drive.google.com/drive/folders/{{ $('Create Client Folder').item.json.id }}\n\nReply to this email if anything is unclear.\n\nBest regards,\n[Your agency]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "cab562ac-8919-4b72-894e-f8271ebc632c",
+      "name": "Materials Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2440,
+        -220
+      ],
+      "webhookId": "b1939c5e-fd30-48f5-81bf-4dfa0de5a341"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#onboarding",
+          "mode": "name"
+        },
+        "text": "=Intake form sent again for project {{ $('Client Intake Form').item.json.projectRef }} ({{ $('Client Intake Form').item.json.email }}). No new folder was created.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "6d0acfd8-75a5-4f68-8541-067e4b6e5c8d",
+      "name": "Duplicate Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        680,
+        160
+      ]
+    }
+  ],
+  "connections": {
+    "Client Intake Form": {
+      "main": [
+        [
+          {
+            "node": "Find Project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Project": {
+      "main": [
+        [
+          {
+            "node": "New Project?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Project?": {
+      "main": [
+        [
+          {
+            "node": "Create Client Folder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Duplicate Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Client Folder": {
+      "main": [
+        [
+          {
+            "node": "Share With Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Share With Client": {
+      "main": [
+        [
+          {
+            "node": "Add Tracker Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Tracker Row": {
+      "main": [
+        [
+          {
+            "node": "Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Welcome Email": {
+      "main": [
+        [
+          {
+            "node": "Notify Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Team": {
+      "main": [
+        [
+          {
+            "node": "Wait 3 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 3 Days": {
+      "main": [
+        [
+          {
+            "node": "Check Materials",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Materials": {
+      "main": [
+        [
+          {
+            "node": "Materials Missing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Materials Missing?": {
+      "main": [
+        [
+          {
+            "node": "Materials Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

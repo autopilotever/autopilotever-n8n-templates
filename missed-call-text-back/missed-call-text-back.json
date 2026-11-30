@@ -1,0 +1,641 @@
+{
+  "name": "Missed call text back: Twilio forward, missed call detection, SMS reply",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Missed call text back (Twilio + Google Sheets)\n\n**Setup (about 20 minutes)**\n1. Connect your own Twilio and Google Sheets credentials.\n2. Create a sheet \"Missed Calls\" with the columns Phone, Called At, Dial Status, Texted, Reason, Opted Out. Pick it in Find Caller and Log Call.\n3. Call Settings: your mobile number (ownerPhone, E.164 like +15551234567), ringSeconds and statusUrl = the production URL of the Dial Ended webhook.\n4. Text Settings: business name, your Twilio number, opening hours, cooldown, the two messages.\n5. Publish the workflow. In the Twilio Console, set the voice webhook of your Twilio number (A call comes in) to the production URL of Incoming Call, method POST.\n6. US numbers: register for A2P 10DLC before you text customers.\n\n**How it works:** Twilio forwards the call to your phone with a Dial action URL. When the dial ends, Twilio posts DialCallStatus to Dial Ended. Anything other than completed or answered counts as missed.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 620,
+        "width": 500,
+        "color": 7
+      },
+      "id": "f7df21e5-5bcf-4999-a579-aad72f79f45c",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "missed-call-incoming",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c2c9b8ac-4324-4764-8408-2ea157c52649",
+      "name": "Incoming Call",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        -100
+      ],
+      "webhookId": "523d7bd1-0ab5-44be-bf62-b6bb491c268b"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2b5f83e1-8330-4c33-a557-1cbf9ce6a2ae",
+              "name": "ownerPhone",
+              "value": "+15550000000",
+              "type": "string"
+            },
+            {
+              "id": "6304378f-84bf-4784-82ab-042450efb8b6",
+              "name": "ringSeconds",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "778c0f50-d046-4fc9-8c83-a30f1f827c9c",
+              "name": "statusUrl",
+              "value": "https://your-n8n-domain/webhook/missed-call-status",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b5009a01-2bf4-4fca-8518-04e40d3e8b03",
+      "name": "Call Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "=<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Response>\n  <Dial timeout=\"{{ $json.ringSeconds }}\" action=\"{{ $json.statusUrl }}\" method=\"POST\">{{ $json.ownerPhone }}</Dial>\n</Response>",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/xml"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a8bc9a36-7673-45f8-ba2e-9765505817a0",
+      "name": "Forward To Owner",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        440,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "missed-call-status",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "780b488f-b547-4663-91ec-43a8d68c04cd",
+      "name": "Dial Ended",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "9846869f-5cbf-49d9-afcc-219a8cd13cb1"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "=<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Response>{{ ['completed', 'answered'].includes($json.body.DialCallStatus) ? '' : '<Say>Sorry we missed your call. We will text you in a moment.</Say>' }}<Hangup/></Response>",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/xml"
+              }
+            ]
+          }
+        }
+      },
+      "id": "383c113d-854c-429b-91ad-42a9ed93b986",
+      "name": "Answer Twilio",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        220,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6cff0e2d-b5b0-4587-a9ba-07058097aa1f",
+              "name": "businessName",
+              "value": "Your Business",
+              "type": "string"
+            },
+            {
+              "id": "bd78c5db-e56f-432f-a30d-3584b946a46f",
+              "name": "twilioNumber",
+              "value": "+15550000001",
+              "type": "string"
+            },
+            {
+              "id": "e9136f51-d197-429d-940a-7c96d22459f9",
+              "name": "openDays",
+              "value": "[1,2,3,4,5]",
+              "type": "array"
+            },
+            {
+              "id": "8003a93d-cab9-4bb1-b83a-9f391f4eabf4",
+              "name": "openHour",
+              "value": 8,
+              "type": "number"
+            },
+            {
+              "id": "37f02e05-7285-4a8c-8b7a-b9672ca3e41a",
+              "name": "closeHour",
+              "value": 18,
+              "type": "number"
+            },
+            {
+              "id": "bf2e8940-a980-40d7-9f6a-37b6c20e2603",
+              "name": "cooldownMinutes",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "59574e09-03d6-4ebd-8417-53e31cf14d0c",
+              "name": "dayText",
+              "value": "Hi, this is Your Business. Sorry we missed your call. How can we help? Reply here and we will get right back to you. Reply STOP to opt out.",
+              "type": "string"
+            },
+            {
+              "id": "a5ae798c-af4d-4333-8d26-380c9670eb95",
+              "name": "afterHoursText",
+              "value": "Hi, this is Your Business. Sorry we missed your call, we are closed right now. Reply with what you need and we will get back to you when we open. Reply STOP to opt out.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b01ce1aa-f9b7-42f6-ac87-5a23a1646caf",
+      "name": "Text Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "64bae189-00b5-4b52-9755-51055085c4bf",
+              "leftValue": "={{ $('Dial Ended').item.json.body.DialCallStatus }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "completed"
+            },
+            {
+              "id": "2d012899-7bec-480b-9b4c-a46a940b9081",
+              "leftValue": "={{ $('Dial Ended').item.json.body.DialCallStatus }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "answered"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1b8c672-6efd-4081-a421-ba1178c277bb",
+      "name": "Missed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Phone",
+              "lookupValue": "={{ $('Dial Ended').item.json.body.From }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "169cbe1b-b3f6-434c-b808-2cdc3e528d6a",
+      "name": "Find Caller",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        180
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide if this caller gets a text: not opted out, not texted in the cooldown window.\n// Also checks business hours (workflow timezone, Settings > Timezone).\nconst call = $('Dial Ended').first().json.body;\nconst cfg = $('Text Settings').first().json;\nconst phone = String(call.From || '');\nconst rows = $input.all().map(i => i.json).filter(r => String(r.Phone || '') === phone);\nconst optedOut = rows.some(r => String(r['Opted Out'] || '').toLowerCase() === 'yes');\nconst cutoff = $now.minus({ minutes: cfg.cooldownMinutes });\nconst recent = rows.some(r => String(r.Texted || '').toLowerCase() === 'yes'\n  && r['Called At'] && DateTime.fromISO(String(r['Called At'])) > cutoff);\nconst day = $now.weekday; // 1 = Monday, 7 = Sunday\nconst open = cfg.openDays.includes(day) && $now.hour >= cfg.openHour && $now.hour < cfg.closeHour;\nlet reason = 'text sent';\nif (!/^\\+\\d{8,15}$/.test(phone)) reason = 'no valid caller number';\nelse if (optedOut) reason = 'opted out';\nelse if (recent) reason = 'texted in the last ' + cfg.cooldownMinutes + ' min';\nreturn [{ json: {\n  phone,\n  dialStatus: call.DialCallStatus,\n  send: reason === 'text sent',\n  open,\n  reason,\n  calledAt: $now.toISO(),\n} }];"
+      },
+      "id": "d6b063bb-4521-4cec-8534-1345a883befe",
+      "name": "Check Caller",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f4ecde6e-4b26-4fcb-ac58-1eb548e05927",
+              "leftValue": "={{ $json.send }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "918d1a68-8fde-4a86-84a8-b186c1b33c6d",
+      "name": "Text This Caller?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1320,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "69c9a4e8-ed90-40fe-9ddf-bc742ff9545b",
+              "leftValue": "={{ $json.open }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "780b0d04-594c-4da2-ae8d-c50320da8842",
+      "name": "Business Hours?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1540,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sms",
+        "operation": "send",
+        "from": "={{ $('Text Settings').first().json.twilioNumber }}",
+        "to": "={{ $json.phone }}",
+        "toWhatsapp": false,
+        "message": "={{ $('Text Settings').first().json.dayText }}"
+      },
+      "id": "2280f806-e98a-44c7-8a35-e9f96ffe59cb",
+      "name": "Daytime Text",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sms",
+        "operation": "send",
+        "from": "={{ $('Text Settings').first().json.twilioNumber }}",
+        "to": "={{ $json.phone }}",
+        "toWhatsapp": false,
+        "message": "={{ $('Text Settings').first().json.afterHoursText }}"
+      },
+      "id": "3b1bb51a-41a0-4d49-ac8d-fceca616d442",
+      "name": "After-Hours Text",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Phone": "={{ $('Check Caller').item.json.phone }}",
+            "Called At": "={{ $('Check Caller').item.json.calledAt }}",
+            "Dial Status": "={{ $('Check Caller').item.json.dialStatus }}",
+            "Texted": "={{ $('Check Caller').item.json.send ? 'yes' : 'no' }}",
+            "Reason": "={{ $('Check Caller').item.json.reason }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Called At",
+              "displayName": "Called At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Dial Status",
+              "displayName": "Dial Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Texted",
+              "displayName": "Texted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Reason",
+              "displayName": "Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "27f31c22-9eef-4703-9d34-9b87f9d819cb",
+      "name": "Log Call",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1980,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Incoming Call": {
+      "main": [
+        [
+          {
+            "node": "Call Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Settings": {
+      "main": [
+        [
+          {
+            "node": "Forward To Owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dial Ended": {
+      "main": [
+        [
+          {
+            "node": "Answer Twilio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Twilio": {
+      "main": [
+        [
+          {
+            "node": "Text Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Settings": {
+      "main": [
+        [
+          {
+            "node": "Missed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Missed?": {
+      "main": [
+        [
+          {
+            "node": "Find Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Caller": {
+      "main": [
+        [
+          {
+            "node": "Check Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Caller": {
+      "main": [
+        [
+          {
+            "node": "Text This Caller?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text This Caller?": {
+      "main": [
+        [
+          {
+            "node": "Business Hours?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Business Hours?": {
+      "main": [
+        [
+          {
+            "node": "Daytime Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "After-Hours Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daytime Text": {
+      "main": [
+        [
+          {
+            "node": "Log Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "After-Hours Text": {
+      "main": [
+        [
+          {
+            "node": "Log Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

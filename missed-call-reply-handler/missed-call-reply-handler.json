@@ -1,0 +1,263 @@
+{
+  "name": "Missed call text back: handle replies and STOP",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Replies to the missed call text\n\n**Setup (about 10 minutes)**\n1. Connect your own Google Sheets and Gmail credentials. Pick the same \"Missed Calls\" sheet in Mark Opted Out.\n2. Reply Settings: your email address and business name.\n3. Publish, then set the messaging webhook of your Twilio number (A message comes in) to the production URL of Incoming SMS, method POST.\n\nSTOP, STOPALL, UNSUBSCRIBE, CANCEL, END and QUIT mark the number as opted out, so the main workflow never texts it again. Every other reply is emailed to you. Empty Reply answers Twilio with no message.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 440,
+        "width": 480,
+        "color": 7
+      },
+      "id": "647a629b-f13b-4590-a977-e561bdf470ad",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "missed-call-reply",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "0ecd3923-a520-441a-b32e-12a3276c0e15",
+      "name": "Incoming SMS",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "232ae884-1064-42f3-8861-56578d9ac904"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "=<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Response></Response>",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/xml"
+              }
+            ]
+          }
+        }
+      },
+      "id": "c11e9057-e782-434f-b5f8-5b8c1038b5ff",
+      "name": "Empty Reply",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "345e3cf4-5495-4f57-bcda-42e81da151da",
+              "name": "ownerEmail",
+              "value": "you@example.com",
+              "type": "string"
+            },
+            {
+              "id": "e4123c5a-9bf8-444e-9fb8-f917a6dad008",
+              "name": "businessName",
+              "value": "Your Business",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e985d416-751b-492e-b070-276075f5bc3a",
+      "name": "Reply Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "54afb647-d8d8-46bb-b790-f28d56e62b57",
+              "leftValue": "={{ String($('Incoming SMS').item.json.body.Body || '').trim().toLowerCase() }}",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              },
+              "rightValue": "^(stop|stopall|unsubscribe|cancel|end|quit)$"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "29f6adaf-fdb2-4a49-8bd5-c4499033f4b2",
+      "name": "Stop Word?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Phone": "={{ $('Incoming SMS').item.json.body.From }}",
+            "Opted Out": "yes"
+          },
+          "matchingColumns": [
+            "Phone"
+          ],
+          "schema": [
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Opted Out",
+              "displayName": "Opted Out",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6f6c98fc-99b8-48a5-9b59-2dcd7ac98c27",
+      "name": "Mark Opted Out",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.ownerEmail }}",
+        "subject": "=Text reply from {{ $('Incoming SMS').item.json.body.From }}",
+        "emailType": "text",
+        "message": "={{ $('Incoming SMS').item.json.body.From }} replied to your missed call text:\n\n{{ $('Incoming SMS').item.json.body.Body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ab7e3be7-cbdf-4340-b923-24692f4e8aed",
+      "name": "Email Owner",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        100
+      ],
+      "webhookId": "de261a40-6a1e-4b69-85dc-ea15fca0793b"
+    }
+  ],
+  "connections": {
+    "Incoming SMS": {
+      "main": [
+        [
+          {
+            "node": "Empty Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Empty Reply": {
+      "main": [
+        [
+          {
+            "node": "Reply Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Settings": {
+      "main": [
+        [
+          {
+            "node": "Stop Word?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop Word?": {
+      "main": [
+        [
+          {
+            "node": "Mark Opted Out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

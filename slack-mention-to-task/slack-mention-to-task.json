@@ -1,0 +1,194 @@
+{
+  "name": "Slack mention to task list with a thread reply",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Mention the bot in Slack, get a task row\n\nType `@YourBot follow up with the Miller lead Friday` in a channel. The workflow saves it as a task and replies in the thread.\n\n**Setup (about 20 minutes)**\n1. **Bot Mentioned** (Slack Trigger) needs the **Access Token** credential (Bot User OAuth Token). OAuth2 does not work with the Slack Trigger. Add the **Signature Secret** too.\n2. Pick the channel to watch. Publish, then paste the trigger's production URL as the Request URL under Event Subscriptions in your Slack app and subscribe to `app_mention`. Slack allows one Request URL per app.\n3. **Save Task**: sheet headers **Date, Task, Requested By, Channel, Message TS**.\n4. **Reply in Thread** uses the same credential and posts in the thread of the mention.\n\nThe trigger needs a real Slack app to fire. Slack sends events to one URL only: switch to the test URL only while testing.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 520,
+        "color": 7
+      },
+      "id": "f7238523-e0ac-437d-9e4b-aa166f639e3b",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "trigger": [
+          "app_mention"
+        ],
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "options": {}
+      },
+      "id": "a52c126a-dc97-4ad9-a1d8-120dc13337ef",
+      "name": "Bot Mentioned",
+      "type": "n8n-nodes-base.slackTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "d1e94150-d6fb-405c-857c-08289580bac4"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "07eb3cbe-67a3-4678-8a9d-177821312926",
+              "name": "Date",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            },
+            {
+              "id": "4b535e9d-c0ad-4aa3-8ea3-5dc296f7d40e",
+              "name": "Task",
+              "value": "={{ ($json.text || \"\").replace(/<@[A-Z0-9]+>/g, \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "28074895-6fdc-4077-9346-57f466b51c09",
+              "name": "Requested By",
+              "value": "={{ $json.user }}",
+              "type": "string"
+            },
+            {
+              "id": "21068305-e815-4c0f-982e-74b1afd34619",
+              "name": "Channel",
+              "value": "={{ $json.channel }}",
+              "type": "string"
+            },
+            {
+              "id": "b045a99b-6d0a-4d58-afd1-ea03ecfa4b7d",
+              "name": "Message TS",
+              "value": "={{ $json.ts }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8aafde14-d982-4671-8cf5-7c5964580d98",
+      "name": "Task Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "4bd320a0-58a5-49c1-a5d2-54fce0176fe4",
+      "name": "Save Task",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Bot Mentioned').item.json.channel }}",
+          "mode": "id"
+        },
+        "text": "=Saved as a task: {{ $('Task Fields').item.json.Task }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "thread_ts": {
+            "replyValues": {
+              "thread_ts": "={{ $('Bot Mentioned').item.json.thread_ts || $('Bot Mentioned').item.json.ts }}"
+            }
+          }
+        }
+      },
+      "id": "83160ac4-3264-4c26-b03f-234af8f61046",
+      "name": "Reply in Thread",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Bot Mentioned": {
+      "main": [
+        [
+          {
+            "node": "Task Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task Fields": {
+      "main": [
+        [
+          {
+            "node": "Save Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Task": {
+      "main": [
+        [
+          {
+            "node": "Reply in Thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

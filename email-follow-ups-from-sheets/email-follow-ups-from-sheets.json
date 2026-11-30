@@ -1,0 +1,288 @@
+{
+  "name": "Follow-up emails from Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Follow-up emails from a Google Sheet\n\n**Setup**\n1. Sheet headers in row 1: **Email, First Name, Topic, Status, Sent At**. Put **To send** in Status for every row that should get an email.\n2. Both **Google Sheets** nodes: add your credential, pick the same spreadsheet and sheet.\n3. **Send Follow-up** (Gmail): add your credential and edit the subject and text.\n4. **Schedule**: weekdays at 9:00 in the n8n time zone.\n\nRows are marked **Sent** right after each email, so a second run never mails the same person twice. The 20 second pause keeps you far below Gmail sending limits.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 380,
+        "width": 480,
+        "color": 7
+      },
+      "id": "f11edc69-f0bc-4f75-be6d-1c577ffef138",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "fe845ddc-f4d8-4097-a6a2-d088046c4b44",
+      "name": "Weekdays 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "To send"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4146eea7-1995-44c3-b04c-f0bc7c5700b9",
+      "name": "Rows To Send",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "a17e3f90-85ab-4ef0-849e-08415d742055",
+      "name": "One at a Time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.Email }}",
+        "subject": "=Quick follow-up on {{ $json.Topic }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json[\"First Name\"] }},\n\nJust following up on {{ $json.Topic }}. Do you have any questions I can answer?\n\nBest regards",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ed37e833-c70d-499f-ae1e-a812d9c938f3",
+      "name": "Send Follow-up",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a310397e-fcbe-4974-8d89-b1a0a2713173",
+              "name": "Email",
+              "value": "={{ $('One at a Time').item.json.Email }}",
+              "type": "string"
+            },
+            {
+              "id": "e6acd378-28cc-44ef-afd9-c382505843d7",
+              "name": "Status",
+              "value": "Sent",
+              "type": "string"
+            },
+            {
+              "id": "3bd35036-828a-4828-9100-e501bddc3602",
+              "name": "Sent At",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3fabac62-c8db-422f-a6f1-43262e7ffa87",
+      "name": "Mark as Sent",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        900,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "97c0c81d-8965-4629-bd65-3d608ee0d61a",
+      "name": "Update Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 20,
+        "unit": "seconds"
+      },
+      "id": "961c6da3-01b9-4e9c-9875-9a87c830e35d",
+      "name": "Pause 20s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        180
+      ],
+      "webhookId": "816659c2-d8ae-4638-b8f1-ca4d9efa7d65"
+    }
+  ],
+  "connections": {
+    "Weekdays 9:00": {
+      "main": [
+        [
+          {
+            "node": "Rows To Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rows To Send": {
+      "main": [
+        [
+          {
+            "node": "One at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One at a Time": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Send Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Mark as Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Sent": {
+      "main": [
+        [
+          {
+            "node": "Update Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Row": {
+      "main": [
+        [
+          {
+            "node": "Pause 20s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause 20s": {
+      "main": [
+        [
+          {
+            "node": "One at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

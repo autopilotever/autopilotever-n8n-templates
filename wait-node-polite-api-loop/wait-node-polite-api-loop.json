@@ -1,0 +1,174 @@
+{
+  "name": "Wait node: call an API with a pause between requests",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Call an API politely: one request, then a 2 second pause\n\n**Setup (about 5 minutes)**\n1. Replace Items To Send with your list.\n2. Call API uses a free public test API (jsonplaceholder.typicode.com). Put your real endpoint and credential there.\n3. Change the pause in Pause 2 Seconds to what your API allows (its rate limit page says how many requests per second or minute).\n\n**How it works:** Loop Over Items hands over one item at a time. After each call the Wait node pauses, then the item goes back into the loop. Waits under 65 seconds stay in memory; longer waits are saved to the database and resumed by n8n. Summary runs once on the done output.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 520,
+        "color": 7
+      },
+      "id": "5de2ec6b-b5be-4000-a70c-999a73d3cfdf",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -380
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c4621fca-586c-4139-b17c-227a3a2c5c08",
+      "name": "Run Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 5 sample record IDs. Replace with your list (Google Sheets rows, a database query, a CSV).\nreturn [1, 2, 3, 4, 5].map(id => ({ json: { id } }));"
+      },
+      "id": "7ea8dd53-7f4d-42fe-a30f-8e5356385d63",
+      "name": "Items To Send",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "447c0ee8-0e82-4d15-8e58-a949fbffd138",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://jsonplaceholder.typicode.com/posts/{{ $json.id }}",
+        "options": {}
+      },
+      "id": "b3a908b8-f991-468e-b777-dd971339b256",
+      "name": "Call API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        680,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "id": "1c62da92-7a0c-4d3d-84ab-fe42230d7d08",
+      "name": "Pause 2 Seconds",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        120
+      ],
+      "webhookId": "68cc763c-6eff-4c9f-8718-366f739a4e16"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Runs once at the end with every API response.\nreturn [{ json: { calls: $input.all().length } }];"
+      },
+      "id": "3743a86d-65c9-4236-822d-f4b0eb0b6e71",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        -120
+      ]
+    }
+  ],
+  "connections": {
+    "Run Workflow": {
+      "main": [
+        [
+          {
+            "node": "Items To Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Items To Send": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call API": {
+      "main": [
+        [
+          {
+            "node": "Pause 2 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause 2 Seconds": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

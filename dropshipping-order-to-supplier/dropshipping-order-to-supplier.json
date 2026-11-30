@@ -1,0 +1,395 @@
+{
+  "name": "Dropshipping: paid Shopify order to supplier API",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Paid order goes to the supplier, logged, alert on problems\n\n**Setup (about 15 minutes)**\n1. **Order Paid** (Shopify Trigger, topic orders/paid): add a Shopify credential (Access Token or OAuth2; the API Key method is deprecated).\n2. **SKU Map** sheet: Shopify SKU, Supplier SKU. **Order Log** sheet: Date, Shopify Order, Order ID, Supplier Order ID, Status, Tracking.\n3. **Config**: your supplier's order endpoint. **Send to Supplier** is a generic HTTP Request: change the body and the auth (Header Auth credential) to what your supplier's API docs ask for.\n4. **Slack**: credential + channel for problems.\n\nOne supplier per order is assumed. Retry On Fail (3 tries) is on for the supplier call; if it still fails the red error output posts to Slack.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 540,
+        "color": 7
+      },
+      "id": "3c76b04d-f59b-4c47-a0c8-132cd60b993e",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "topic": "orders/paid"
+      },
+      "id": "7f2e706e-1371-44fc-8283-1f4fc8143c49",
+      "name": "Order Paid",
+      "type": "n8n-nodes-base.shopifyTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "58085dfb-3773-4435-a93c-a67da938c5cb"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f00fa8a5-e50e-4315-bdcc-8b9288d0ef5d",
+              "name": "supplierOrderUrl",
+              "value": "https://api.your-supplier.com/v1/orders",
+              "type": "string"
+            },
+            {
+              "id": "7654d1df-f905-40cb-a433-09e347e91df0",
+              "name": "alertChannel",
+              "value": "#store-ops",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b4e1d349-f9b6-4c0b-be3a-f178ae7a9980",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "9fe5841a-1733-4032-81e5-a50dad892e4e",
+      "name": "Read SKU Map",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Maps each Shopify line item to the supplier SKU from the SKU Map sheet (columns: Shopify SKU, Supplier SKU).\nconst order = $('Order Paid').first().json;\nconst map = {};\nfor (const r of $('Read SKU Map').all()) map[String(r.json['Shopify SKU']).trim()] = String(r.json['Supplier SKU']).trim();\nconst items = (order.line_items || []).map(li => ({ shopifySku: li.sku, supplierSku: map[li.sku] || null,\n  quantity: li.quantity, title: li.title }));\nconst missing = items.filter(i => !i.supplierSku).map(i => i.shopifySku || i.title);\nconst s = order.shipping_address || {};\nreturn [{ json: { orderId: order.id, orderName: order.name, missing, allMapped: missing.length === 0,\n  supplierOrder: { reference: order.name, items: items.map(i => ({ sku: i.supplierSku, quantity: i.quantity })),\n    shipTo: { name: s.name, address1: s.address1, address2: s.address2, city: s.city, province: s.province_code,\n      zip: s.zip, country: s.country_code, phone: s.phone } } } }];"
+      },
+      "id": "f2ff4854-3328-4711-969d-e2e9f2918e47",
+      "name": "Build Supplier Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "44718a7f-7af8-449e-b2c8-38cda34caae4",
+              "leftValue": "={{ $json.allMapped }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "e1288268-24dd-4d56-af97-d25f0a6490eb",
+      "name": "All SKUs Mapped?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.supplierOrderUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.supplierOrder) }}",
+        "options": {}
+      },
+      "id": "5f5c9efe-c057-4e5d-a0f5-5e497971760c",
+      "name": "Send to Supplier",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.toISODate() }}",
+            "Shopify Order": "={{ $('Build Supplier Order').item.json.orderName }}",
+            "Order ID": "={{ $('Build Supplier Order').item.json.orderId }}",
+            "Supplier Order ID": "={{ $json.id || $json.orderId || \"\" }}",
+            "Status": "Ordered",
+            "Tracking": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Shopify Order",
+              "displayName": "Shopify Order",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Order ID",
+              "displayName": "Order ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supplier Order ID",
+              "displayName": "Supplier Order ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Tracking",
+              "displayName": "Tracking",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1ba2a731-078b-4054-bcc1-2d2503637d3e",
+      "name": "Log Order",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1360,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.alertChannel }}",
+          "mode": "name"
+        },
+        "text": "=Supplier order failed for {{ $('Build Supplier Order').item.json.orderName }} after 3 tries: {{ $json.error?.message ?? 'unknown error' }}. Place it by hand.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "b6231aa5-0567-4241-9748-4f1ff1eb480b",
+      "name": "Supplier Call Failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1360,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.alertChannel }}",
+          "mode": "name"
+        },
+        "text": "=Order {{ $json.orderName }} was not sent: no supplier SKU for {{ $json.missing.join(\", \") }}. Add it to the SKU Map and place the order by hand.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "c5704091-2a6d-4947-9560-fbf703dcfae3",
+      "name": "Unmapped SKU Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        260
+      ]
+    }
+  ],
+  "connections": {
+    "Order Paid": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read SKU Map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read SKU Map": {
+      "main": [
+        [
+          {
+            "node": "Build Supplier Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Supplier Order": {
+      "main": [
+        [
+          {
+            "node": "All SKUs Mapped?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All SKUs Mapped?": {
+      "main": [
+        [
+          {
+            "node": "Send to Supplier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unmapped SKU Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Supplier": {
+      "main": [
+        [
+          {
+            "node": "Log Order",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Supplier Call Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

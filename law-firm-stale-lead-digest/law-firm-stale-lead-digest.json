@@ -1,0 +1,148 @@
+{
+  "name": "Law firm intake: morning digest of open leads older than 24 hours",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Open leads digest\n\n**Setup (about 10 minutes)**\n1. **Weekdays 8 AM** runs in the workflow timezone (Workflow settings > Timezone, set to New York here). Change it to your office timezone.\n2. **Get Leads** reads the same sheet as the intake template (columns **Name, Practice Area, Received, Stage**).\n3. **Open Over 24h** keeps rows whose Stage is still `open` and whose Received time is more than 24 hours ago. Set Stage to `booked` or `declined` by hand when a person handles the lead.\n4. **Post Digest**: Slack credential and channel (default `#intake`). No open leads = no message.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 540,
+        "color": 7
+      },
+      "id": "d7a67142-0338-4efb-a96a-bdf19666dd11",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "d9eb2af5-26ed-4255-8260-99f53e3d092e",
+      "name": "Weekdays 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "bc8477ce-6c39-4927-a1ba-c49cc4ee636e",
+      "name": "Get Leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cutoff = Date.now() - 24 * 60 * 60 * 1000;\nconst open = $input.all().map(i => i.json).filter(r => {\n  const t = Date.parse(r.Received);\n  return String(r.Stage).trim().toLowerCase() === 'open' && !isNaN(t) && t < cutoff;\n});\nif (open.length === 0) return [];\nconst lines = open.map(r => `- ${r.Name} (${r['Practice Area']}), received ${String(r.Received).slice(0, 10)}`);\nreturn [{ json: { text: `${open.length} intake leads are still open after 24 hours:\\n` + lines.join('\\n') } }];"
+      },
+      "id": "878c752b-12fa-4204-b7b9-8320c4d457d1",
+      "name": "Open Over 24h",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#intake",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "854ce776-5579-4c3e-ab6b-eb04db5d2ccb",
+      "name": "Post Digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Weekdays 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Leads": {
+      "main": [
+        [
+          {
+            "node": "Open Over 24h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open Over 24h": {
+      "main": [
+        [
+          {
+            "node": "Post Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

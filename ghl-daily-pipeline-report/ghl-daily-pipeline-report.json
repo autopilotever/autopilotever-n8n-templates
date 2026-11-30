@@ -1,0 +1,147 @@
+{
+  "name": "GoHighLevel: daily open pipeline report to Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily pipeline report from HighLevel\n\n**Setup (about 10 minutes)**\n1. **HighLevel credential** (OAuth2, same one as the lead template).\n2. **Get Open Opportunities**: pick your Pipeline in Filters (or remove it to count all pipelines).\n3. **Summarize Pipeline** counts the open deals and adds up Monetary Value per stage ID.\n4. **Post Report**: Slack credential and channel (default `#sales`).\n5. Change the time in the Schedule Trigger (default 8 AM on weekdays, in your n8n timezone).\n\nOne API run per day, far below the HighLevel rate limits.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 440,
+        "width": 520,
+        "color": 7
+      },
+      "id": "c9a6ecc5-2f58-4e14-9b52-b89a3c449e9c",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "25b7151f-1041-497c-bd60-9ffa178ccd8f",
+      "name": "Every Weekday 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "opportunity",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "status": "open",
+          "pipelineId": ""
+        }
+      },
+      "id": "f3364ce0-7dbc-4934-a6f4-a876e8e24883",
+      "name": "Get Open Opportunities",
+      "type": "n8n-nodes-base.highLevel",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const deals = $input.all().map(i => i.json).filter(d => d && d.id);\nconst byStage = {};\nlet total = 0;\nfor (const d of deals) {\n  const stage = d.pipelineStageId || 'no stage';\n  byStage[stage] = byStage[stage] || { count: 0, value: 0 };\n  byStage[stage].count += 1;\n  byStage[stage].value += Number(d.monetaryValue || 0);\n  total += Number(d.monetaryValue || 0);\n}\nconst lines = Object.entries(byStage).map(([s, v]) => `- ${s}: ${v.count} deals, ${v.value.toFixed(2)}`);\nreturn [{ json: { text: `Open pipeline: ${deals.length} deals, ${total.toFixed(2)} total\\n` + (lines.join('\\n') || 'No open deals.') } }];"
+      },
+      "id": "3cb6cce0-f51d-45d8-8bbd-7341d61dd4fc",
+      "name": "Summarize Pipeline",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "c8c6d1b2-e2e2-4794-89b6-05b8f8464d2c",
+      "name": "Post Report",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every Weekday 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Open Opportunities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Open Opportunities": {
+      "main": [
+        [
+          {
+            "node": "Summarize Pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize Pipeline": {
+      "main": [
+        [
+          {
+            "node": "Post Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

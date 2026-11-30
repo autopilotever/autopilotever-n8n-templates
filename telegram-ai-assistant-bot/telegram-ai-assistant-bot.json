@@ -1,0 +1,265 @@
+{
+  "name": "Telegram AI assistant bot with memory",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Telegram AI assistant bot\n\n**Setup**\n1. In Telegram, message **@BotFather**, send `/newbot`, pick a name and a username ending in `bot`. Copy the token.\n2. Add a **Telegram API** credential with that token to **Telegram Trigger** and every Telegram node.\n3. **OpenAI Chat Model**: add your OpenAI credential (or swap in another chat model).\n4. **AI Agent**: replace the FACTS in the system message with your hours, services and prices.\n5. Publish the workflow and message your bot.\n\nOne Telegram Trigger per bot: a second active workflow with the same token takes the webhook over. Memory keeps the last 10 messages per chat. Voice notes and photos get a short \"text only\" reply.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 480,
+        "color": 7
+      },
+      "id": "d90e2dd7-f7ce-43f1-8a2d-fd4e4a41dcfd",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "72730ec8-5452-4bad-8896-b0173fbdd78a",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "2ccbfb3f-c48c-4934-b821-a075085497c8"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d0a8ce13-3ea6-42e1-b4c2-9a3a48ad0824",
+              "leftValue": "={{ $json.message.text }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "f047f608-a273-4615-96db-6c9c194070c0",
+      "name": "Is Text",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendChatAction",
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "action": "typing"
+      },
+      "id": "6794ecfe-2cfa-4f82-9da1-b68b617b3dd9",
+      "name": "Typing",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ],
+      "webhookId": "2146ac3a-ea6c-4684-8ab2-c2a8ef2b0f2a"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Telegram Trigger').item.json.message.text }}",
+        "options": {
+          "systemMessage": "You are the Telegram assistant for a small business. Answer questions about hours, services and prices using only the FACTS below. If the answer is not in the FACTS, say a team member will reply soon. Never make up prices or promise discounts. Keep answers under 80 words, plain text.\n\nFACTS:\n- Hours: Monday to Friday, 9 AM to 6 PM\n- Services: (list yours)\n- Prices: (list yours)\n- Contact: (phone or email)"
+        }
+      },
+      "id": "29f95467-1e41-46d8-9a2d-0656f403a232",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "2a43b2c3-daf0-487b-afbc-ec5016ee6a4a",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        600,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "contextWindowLength": 10
+      },
+      "id": "1622ad54-c004-47a1-8801-2377f63a8d2e",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        780,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "2d174f34-2e4d-4dad-84bb-497113f13f03",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        0
+      ],
+      "webhookId": "b54bee1a-a399-49a3-a8dc-819a1bd6b907"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "Thanks. For now I can only read text messages, so please type your question.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f1cc12d0-8861-4a70-90de-008ea9231467",
+      "name": "Text Only Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        220
+      ],
+      "webhookId": "d069924c-caea-432a-87d7-59b367254e5c"
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Is Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Text": {
+      "main": [
+        [
+          {
+            "node": "Typing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Text Only Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Typing": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

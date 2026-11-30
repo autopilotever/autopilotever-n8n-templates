@@ -1,0 +1,482 @@
+{
+  "name": "Insurance agency: service request intake routed by request type",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Service request intake\n\n**Setup (about 20 minutes)**\n1. **New Service Request** is a Webhook (POST) with **Header Auth**. Form fields: `name, email, client_id, type, details`. Type values: `certificate`, `id card`, `change`, anything else goes to Other.\n2. **Log Request**: Google Sheet **Service** with the columns **Received, Client ID, Name, Email, Type, Details, Status**.\n3. **Route by Type** sends each type to its own Slack channel. Edit the channel names.\n4. **Confirm Request** tells the client the request is in the queue. Coverage changes are only confirmed by a licensed agent, never by this email.\n\nAsk the form for the minimum: no SSN, driver's license or health details.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 580,
+        "width": 600,
+        "color": 7
+      },
+      "id": "137323e0-50ac-4bb3-b6b5-2b65b8b8aeba",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -320,
+        -700
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "insurance-service-request",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "7f8acef9-57c9-4d8c-8f85-c950c4a1c43d",
+      "name": "New Service Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "c2775a9a-2d8e-4ada-a124-718527243d53"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ba83f483-52fb-4887-a84a-bfa2a152cfc6",
+              "name": "name",
+              "value": "={{ ($json.body.name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "d6efc9d2-b178-4477-b49f-d9080dd99bd5",
+              "name": "firstName",
+              "value": "={{ ($json.body.name || \"\").trim().split(\" \")[0] || \"there\" }}",
+              "type": "string"
+            },
+            {
+              "id": "cf1be254-c428-43ba-b95f-b6530d929ef8",
+              "name": "email",
+              "value": "={{ ($json.body.email || \"\").trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "299d5f40-3b34-4a46-9980-851c857429cb",
+              "name": "clientId",
+              "value": "={{ String($json.body.client_id || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "ed5359a8-2051-4b8d-965a-152f531f7ad4",
+              "name": "type",
+              "value": "={{ ($json.body.type || \"other\").trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "f7ae5763-0b84-4d59-ae05-cea1d310cbdd",
+              "name": "details",
+              "value": "={{ ($json.body.details || \"\").trim().slice(0, 1000) }}",
+              "type": "string"
+            },
+            {
+              "id": "5c3fcdb6-5a96-4ba8-a9d3-44d8db1e987a",
+              "name": "receivedAt",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d4e3a241-4942-42f2-9d36-616d4a72e397",
+      "name": "Clean Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8627903c-27b8-4d55-a41d-e2fc083f6a2e",
+              "name": "Received",
+              "value": "={{ $json.receivedAt }}",
+              "type": "string"
+            },
+            {
+              "id": "ccf7d510-1da2-408a-855f-54bd895ece7a",
+              "name": "Client ID",
+              "value": "={{ $json.clientId }}",
+              "type": "string"
+            },
+            {
+              "id": "554c9044-5776-40ef-af09-d4f5a1407a30",
+              "name": "Name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "78e63266-83f7-4069-a9ee-dd16c7880bd6",
+              "name": "Email",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "98d16b78-fdd3-4b4c-be25-c770af2b48fd",
+              "name": "Type",
+              "value": "={{ $json.type }}",
+              "type": "string"
+            },
+            {
+              "id": "7c5733f7-33c6-4396-938e-876980728bf7",
+              "name": "Details",
+              "value": "={{ $json.details }}",
+              "type": "string"
+            },
+            {
+              "id": "85f9ba09-c366-4f8a-bae4-c6ea05386137",
+              "name": "Status",
+              "value": "new",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "255fddb0-0a9c-40ad-abc6-8cfe04ac94e1",
+      "name": "Request Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "59dba671-f6f4-4409-94f3-009cacf99524",
+      "name": "Log Request",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5644bcbf-ee58-43b2-a7cd-774355144b0a",
+                    "leftValue": "={{ $('Clean Request').first().json.type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "certificate"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "certificate"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "21a49f06-3033-4041-9219-61dd7d1edbed",
+                    "leftValue": "={{ $('Clean Request').first().json.type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "id card"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "id card"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8224c68a-18f9-438c-af59-e265be88d6e1",
+                    "leftValue": "={{ $('Clean Request').first().json.type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "change"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "change"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "other"
+        }
+      },
+      "id": "09170e5e-a475-4306-9c5a-b02cba00a86a",
+      "name": "Route by Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#service-certificates",
+          "mode": "name"
+        },
+        "text": "=Certificate request from {{ $('Clean Request').first().json.name }} (client {{ $('Clean Request').first().json.clientId }}): {{ $('Clean Request').first().json.details }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "4759ab0f-e228-48a2-9161-8ec45cd12c13",
+      "name": "Certificates",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#service-id-cards",
+          "mode": "name"
+        },
+        "text": "=ID card request from {{ $('Clean Request').first().json.name }} (client {{ $('Clean Request').first().json.clientId }}): {{ $('Clean Request').first().json.details }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "e5148f23-14e6-4f34-bef3-88310950a266",
+      "name": "ID Cards",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#service-changes",
+          "mode": "name"
+        },
+        "text": "=Change request from {{ $('Clean Request').first().json.name }} (client {{ $('Clean Request').first().json.clientId }}), needs a licensed agent: {{ $('Clean Request').first().json.details }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "2e6d2490-5c90-404a-acb6-7008aed34bbd",
+      "name": "Policy Changes",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#service",
+          "mode": "name"
+        },
+        "text": "=Service request ({{ $('Clean Request').first().json.type }}) from {{ $('Clean Request').first().json.name }} (client {{ $('Clean Request').first().json.clientId }}): {{ $('Clean Request').first().json.details }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "782708a7-77ad-4698-9a48-f823464af924",
+      "name": "Other Requests",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Request').first().json.email }}",
+        "subject": "We received your service request",
+        "emailType": "text",
+        "message": "=Hi {{ $('Clean Request').first().json.firstName }},\n\nThanks, your request is in our service queue and someone from our team will follow up within one business day. Changes to your coverage are only final once your agent confirms them.\n\n[Agent name]\n[Agency name] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9e562d9b-d111-4b1e-84de-84de8a2de4af",
+      "name": "Confirm Request",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        380
+      ],
+      "webhookId": "9c926c41-a956-46fe-a711-b9e386d173b0"
+    }
+  ],
+  "connections": {
+    "New Service Request": {
+      "main": [
+        [
+          {
+            "node": "Clean Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Request": {
+      "main": [
+        [
+          {
+            "node": "Request Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Row": {
+      "main": [
+        [
+          {
+            "node": "Log Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Request": {
+      "main": [
+        [
+          {
+            "node": "Route by Type",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Confirm Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Type": {
+      "main": [
+        [
+          {
+            "node": "Certificates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ID Cards",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Policy Changes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Other Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

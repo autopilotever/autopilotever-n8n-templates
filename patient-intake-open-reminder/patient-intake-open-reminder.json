@@ -1,0 +1,186 @@
+{
+  "name": "Patient intake: remind the front desk about open intakes",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Open intake reminder\n\n**Setup (about 5 minutes)**\n1. **Config**: front desk email, sender address, hours before a reminder (default 24).\n2. **Get Intakes**: same `patient_intake` Data table as the intake form workflow.\n3. **Remind Front Desk**: SMTP credential.\n\nRuns every weekday at 9 AM. Staff set `status` to `done` in the Data table after they call the patient. The email lists intake IDs only, no patient details.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 380,
+        "width": 500,
+        "color": 7
+      },
+      "id": "40a9f236-f56c-47f2-8e7b-976e9315e3a1",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "0538773d-35a2-46f6-bdbc-b657e3917019",
+      "name": "Weekdays 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c5289b55-9bd0-4287-b202-ff521fc8bc31",
+              "name": "frontDeskEmail",
+              "value": "frontdesk@example.com",
+              "type": "string"
+            },
+            {
+              "id": "c6712a91-c4ef-4d3b-b7b2-d60d7a77143e",
+              "name": "fromEmail",
+              "value": "noreply@example.com",
+              "type": "string"
+            },
+            {
+              "id": "5556cefc-ba12-4ffa-bed3-69cca496a943",
+              "name": "maxHours",
+              "value": 24,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "292f0574-1b14-488d-bdc4-787a5bc41dba",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "patient_intake",
+          "mode": "name"
+        },
+        "returnAll": true
+      },
+      "id": "e306cd30-35ed-447c-a83a-e4422ae7f50c",
+      "name": "Get Intakes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Intakes still open (status 'new' or 'needs check') after maxHours. Output: one summary item or nothing.\nconst cfg = $('Config').first().json;\nconst limit = DateTime.now().minus({ hours: Number(cfg.maxHours) });\nconst open = $input.all().map(i => i.json)\n  .filter(r => r.intake_id && ['new', 'needs check'].includes(r.status))\n  .filter(r => DateTime.fromISO(String(r.submitted_at)) < limit);\nif (!open.length) return [];\nreturn [{ json: { count: open.length, ids: open.map(r => r.intake_id + ' (' + r.status + ')').join('\\n') } }];\n"
+      },
+      "id": "11b5b46f-b597-414a-8ffc-20e565d3b025",
+      "name": "Find Open Intakes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.fromEmail }}",
+        "toEmail": "={{ $('Config').first().json.frontDeskEmail }}",
+        "subject": "={{ $json.count }} intake form(s) still open",
+        "emailFormat": "text",
+        "text": "=These intakes are older than {{ $('Config').first().json.maxHours }} hours and still open:\n\n{{ $json.ids }}\n\nSet status to done in the patient_intake Data table after you contact the patient.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "08bcb95b-566a-47c5-9aba-5e38c9580725",
+      "name": "Remind Front Desk",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        100
+      ],
+      "webhookId": "93ae9a4e-d5d6-4bdf-ae4f-2aa229c38ec5"
+    }
+  ],
+  "connections": {
+    "Weekdays 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Get Intakes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Intakes": {
+      "main": [
+        [
+          {
+            "node": "Find Open Intakes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Open Intakes": {
+      "main": [
+        [
+          {
+            "node": "Remind Front Desk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

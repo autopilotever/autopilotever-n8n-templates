@@ -1,0 +1,143 @@
+{
+  "name": "Airtable: Slack alert for every new record (polling trigger)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New Airtable record to Slack\n\n**Setup (about 10 minutes)**\n1. Add a field of type **Created time** to your table and call it **Created**.\n2. **New Record**: Authentication is set to **Access Token** (the node default, API Key, is deprecated by Airtable). Paste the Base and Table URL or ID. Trigger Field = **Created**.\n3. The trigger polls every minute. A new row can wait up to one minute before the workflow sees it.\n4. **Pick Fields** reads **Name, Email, Source**. Field names are case sensitive.\n5. **Post Alert**: Slack credential and channel (default `#leads`).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 540,
+        "color": 7
+      },
+      "id": "f431ac70-be7c-4263-9b1b-8beeb64edd7b",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "authentication": "airtableTokenApi",
+        "baseId": {
+          "__rl": true,
+          "value": "",
+          "mode": "url"
+        },
+        "tableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "url"
+        },
+        "triggerField": "Created",
+        "additionalFields": {}
+      },
+      "id": "1f7b85fe-b404-4626-b2ee-66f061459b08",
+      "name": "New Record",
+      "type": "n8n-nodes-base.airtableTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c9cc7f7-ad2c-4885-90da-369d73670d19",
+              "name": "name",
+              "value": "={{ $json.fields.Name }}",
+              "type": "string"
+            },
+            {
+              "id": "1e99c19a-3794-427b-a4c5-ae19eaf3adcb",
+              "name": "email",
+              "value": "={{ $json.fields.Email }}",
+              "type": "string"
+            },
+            {
+              "id": "0cb0c056-5dc2-417f-9dfa-cb51d5b87675",
+              "name": "source",
+              "value": "={{ $json.fields.Source }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "84097644-5783-4a96-b5fb-c153e79eb968",
+      "name": "Pick Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#leads",
+          "mode": "name"
+        },
+        "text": "=New record in Airtable: {{ $json.name }} ({{ $json.email }}), source {{ $json.source }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "fd94c6fb-c531-459e-9c2c-93da02053c22",
+      "name": "Post Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        440,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Record": {
+      "main": [
+        [
+          {
+            "node": "Pick Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Fields": {
+      "main": [
+        [
+          {
+            "node": "Post Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,294 @@
+{
+  "name": "AI agent with memory, guardrails and an order status tool",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Support agent with guardrails and memory\n\n**Setup (about 20 minutes)**\n1. **Chat** is a Hosted Chat. Response mode Using Response Nodes: the two Reply nodes answer. Publish the workflow to get the chat URL.\n2. **Check Input** (Guardrails) blocks jailbreak attempts and personal data before the agent sees them. It needs its own chat model (**Guardrail Model**).\n3. **Support Agent**: edit the system message. **Simple Memory** keeps 10 exchanges per chat session.\n4. **Order Status** (HTTP Request Tool) calls your own order API. Replace the URL with yours; the model fills `{order_number}`.\n5. Add your OpenAI credential to both model nodes.\n\nTest with fake data first. Guardrails lower the risk, they do not remove it.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 580,
+        "color": 7
+      },
+      "id": "1a0b333c-6345-4a47-866b-90ac0d1e8713",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -680
+      ]
+    },
+    {
+      "parameters": {
+        "public": true,
+        "mode": "hostedChat",
+        "authentication": "none",
+        "initialMessages": "Hi. Ask about your order or our services.",
+        "options": {
+          "responseMode": "responseNodes",
+          "title": "Support"
+        }
+      },
+      "id": "e25e9750-f8a7-4221-bcc7-1d5fe0b77f75",
+      "name": "Chat",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "448f60b6-a017-4d5f-a59c-de2b77b2587f"
+    },
+    {
+      "parameters": {
+        "operation": "classify",
+        "text": "={{ $json.chatInput }}",
+        "guardrails": {
+          "jailbreak": {
+            "value": {
+              "threshold": 0.7
+            }
+          },
+          "pii": {
+            "value": {
+              "type": "all"
+            }
+          }
+        }
+      },
+      "id": "57c56f55-5d2f-434a-b085-374b09af39f5",
+      "name": "Check Input",
+      "type": "@n8n/n8n-nodes-langchain.guardrails",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "720e5197-7648-4eb5-8199-78652d653563",
+      "name": "Guardrail Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        220,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Chat').item.json.chatInput }}",
+        "options": {
+          "systemMessage": "You are the support assistant for [Business name]. Answer questions about orders and services. Use Order Status when the customer gives an order number and only state what it returns. If you do not know, say so and offer to pass the question to the team. Never invent prices, dates or policies. Keep answers to two or three sentences.",
+          "maxIterations": 10
+        }
+      },
+      "id": "5cc424d0-b33a-487c-a418-59827b2b73e4",
+      "name": "Support Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "0cdb4319-2b93-483c-9a6f-5f0a4ec97eeb",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Chat').item.json.sessionId }}",
+        "contextWindowLength": 10
+      },
+      "id": "9232ab00-1ca7-4805-b57c-19c59e10b6c1",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        600,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Get the status of one order. Input: the order number the customer gave.",
+        "method": "GET",
+        "url": "https://api.example.com/orders/{order_number}",
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "order_number",
+              "description": "The order number",
+              "type": "string"
+            }
+          ]
+        },
+        "optimizeResponse": true,
+        "responseType": "json",
+        "dataField": "",
+        "fieldsToInclude": "all"
+      },
+      "id": "43ee2d1c-cae9-46d9-844a-edced2dd15b0",
+      "name": "Order Status",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "message": "={{ $json.output }}",
+        "options": {}
+      },
+      "id": "8692771d-fc95-4658-af79-7defd5420712",
+      "name": "Reply",
+      "type": "@n8n/n8n-nodes-langchain.chat",
+      "typeVersion": 1.3,
+      "position": [
+        880,
+        0
+      ],
+      "webhookId": "213f0a81-d264-4f5d-911d-1d3e49b44267"
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "message": "Sorry, we cannot help with that here. Please do not share personal data in this chat.",
+        "options": {}
+      },
+      "id": "60f61d08-13a2-43bb-9780-177593da4719",
+      "name": "Reply Blocked",
+      "type": "@n8n/n8n-nodes-langchain.chat",
+      "typeVersion": 1.3,
+      "position": [
+        520,
+        -220
+      ],
+      "webhookId": "8b1e6cf0-541a-489c-9488-da5505f1221c"
+    }
+  ],
+  "connections": {
+    "Chat": {
+      "main": [
+        [
+          {
+            "node": "Check Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Input": {
+      "main": [
+        [
+          {
+            "node": "Support Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Blocked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardrail Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Check Input",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Support Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Support Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Status": {
+      "ai_tool": [
+        [
+          {
+            "node": "Support Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Support Agent": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

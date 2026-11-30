@@ -1,0 +1,345 @@
+{
+  "name": "Outlook AI reply with manager approval before sending",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Outlook AI reply with approval\n\nThe AI writes a reply to each new unread email. A manager gets an approval email with the draft and two buttons. Only an approved reply is sent.\n\n**Setup (about 20 minutes)**\n1. Add a Microsoft Outlook OAuth2 credential to all Outlook nodes and an OpenAI credential to **OpenAI Chat Model**.\n2. **Ask Manager to Approve**: put the approver's email address in **To**. The wait ends after 1 day and counts as not approved.\n3. **Send Reply** replies to the sender only. Turn on **Save as Draft** in its options if you want a last look in Outlook.\n4. Use a filter on **New Outlook Email** (Sender, Folders to Include, or a custom Filter Query) so only customer mail gets AI replies.\n\nEach waiting approval is a paused execution. The email is marked as read only at the end, after the decision.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 540,
+        "width": 560,
+        "color": 7
+      },
+      "id": "62a20db7-90f2-4347-909d-c2d965cae21a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -600
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "event": "messageReceived",
+        "output": "raw",
+        "filters": {
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "id": "7f34ac08-753e-47d8-bec7-9c1eb2183c7b",
+      "name": "New Outlook Email",
+      "type": "n8n-nodes-base.microsoftOutlookTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "01e27dff-8f14-4205-9a34-34d820a01dcd",
+              "name": "messageId",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "d1a5d220-3d91-4b27-b63b-2c2e1dae569c",
+              "name": "fromAddress",
+              "value": "={{ $json.from?.emailAddress?.address || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "441dd7cb-6d6d-485f-a876-5830ffb2cecf",
+              "name": "fromName",
+              "value": "={{ $json.from?.emailAddress?.name || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "c49e8c29-798f-4028-a1b5-facb6ad3503d",
+              "name": "subject",
+              "value": "={{ $json.subject || \"(no subject)\" }}",
+              "type": "string"
+            },
+            {
+              "id": "2d55a7f5-6696-4070-9737-c948371786ad",
+              "name": "body",
+              "value": "={{ ($json.body?.content || $json.bodyPreview || \"\").replace(/<style[\\s\\S]*?<\\/style>/gi, \" \").replace(/<[^>]+>/g, \" \").replace(/&nbsp;/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, 6000) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b02058c3-a6a9-470c-8c68-3379c60183ec",
+      "name": "Email Text",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=From: {{ $json.fromName }} <{{ $json.fromAddress }}>\nSubject: {{ $json.subject }}\n\nEmail:\n{{ $json.body }}",
+        "options": {
+          "systemMessage": "You draft replies to customer emails for a small business. Plain text, friendly, under 120 words. Answer only what the email asks. Never invent prices, dates, policies or promises: if you do not know, say a team member will follow up. No signature. Output only the reply text.",
+          "maxIterations": 3
+        }
+      },
+      "id": "d4b6036b-4e7f-4385-92d2-f3e094a1d319",
+      "name": "Draft Reply",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "9491a78c-a2d3-4e27-9f27-4e3d9ed8ea6e",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        440,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "toRecipients": "",
+        "subject": "=Approve reply to: {{ $('Email Text').item.json.subject }}",
+        "message": "=From: {{ $('Email Text').item.json.fromName }} <{{ $('Email Text').item.json.fromAddress }}>\nSubject: {{ $('Email Text').item.json.subject }}\n\nTheir email:\n{{ $('Email Text').item.json.body.slice(0, 1500) }}\n\nProposed reply:\n{{ $json.output }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Send reply",
+            "disapproveLabel": "Do not send"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 1,
+              "resumeUnit": "days"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "3c10c58b-d5f9-4986-9fad-45f40f06c9a6",
+      "name": "Ask Manager to Approve",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        780,
+        100
+      ],
+      "webhookId": "8b9508da-3950-43e6-bb1d-dc553beb9c5f"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a2dc5c62-6b53-4cae-ab3f-dbf89cbe52ce",
+              "leftValue": "={{ $json.data.approved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "bd8155ca-10bd-456e-9ecf-046024a8b60f",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1020,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "reply",
+        "messageId": {
+          "__rl": true,
+          "value": "={{ $('Email Text').item.json.messageId }}",
+          "mode": "id"
+        },
+        "replyToSenderOnly": true,
+        "message": "={{ $('Draft Reply').item.json.output }}",
+        "additionalFields": {
+          "bodyContentType": "Text"
+        },
+        "options": {
+          "saveAsDraft": false
+        }
+      },
+      "id": "6ea8b17d-6e1d-4ba9-902f-202c536bfb69",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "update",
+        "messageId": {
+          "__rl": true,
+          "value": "={{ $('Email Text').item.json.messageId }}",
+          "mode": "id"
+        },
+        "updateFields": {
+          "isRead": true
+        }
+      },
+      "id": "a42ecc31-c833-4ea8-b014-84c8cdc0f451",
+      "name": "Mark as Handled",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Outlook Email": {
+      "main": [
+        [
+          {
+            "node": "Email Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Text": {
+      "main": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Reply": {
+      "main": [
+        [
+          {
+            "node": "Ask Manager to Approve",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Manager to Approve": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as Handled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reply": {
+      "main": [
+        [
+          {
+            "node": "Mark as Handled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,196 @@
+{
+  "name": "Shopify paid order to Google Sheets and Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Shopify paid order: order log + Slack alert\n\n**Setup**\n1. **Order Paid** (Shopify Trigger): add a **Shopify OAuth2 API** credential (Client ID and Client Secret of your app, plus the shop subdomain). If you still have an older custom app with an `shpat_` token, switch Authentication to Access Token instead. Topic is **orders/paid**.\n2. Publish the workflow: n8n registers the webhook in Shopify. Your n8n URL must be public HTTPS.\n3. Sheet headers in row 1: **Order ID, Order, Date, Customer, Email, Total, Currency, Items**.\n4. **Log Order**: pick spreadsheet and sheet. Matched on **Order ID**, so a repeated webhook updates the row.\n5. **Alert Orders**: Slack credential and channel (default `#orders`).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 420,
+        "width": 480,
+        "color": 7
+      },
+      "id": "eaf02a4a-83e0-4f97-b100-e410064df965",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "topic": "orders/paid"
+      },
+      "id": "66009e85-7a7c-4f20-94ac-66b2954dd139",
+      "name": "Order Paid",
+      "type": "n8n-nodes-base.shopifyTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "f80cfaef-8d4a-4ce5-ab16-3d5ad30c3ef7"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d280b7b1-0f6c-4fdb-9ca9-d180e2e95914",
+              "name": "Order ID",
+              "value": "={{ String($json.id) }}",
+              "type": "string"
+            },
+            {
+              "id": "8e6641d8-4848-4284-afe0-194f8f1dc13c",
+              "name": "Order",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "1855bd5a-cf37-4783-a7ce-1e90cd09a4c9",
+              "name": "Date",
+              "value": "={{ DateTime.fromISO($json.created_at).toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            },
+            {
+              "id": "f2decc2c-0a6a-41c5-9cd9-075220f1dbe2",
+              "name": "Customer",
+              "value": "={{ [($json.customer || {}).first_name, ($json.customer || {}).last_name].filter(Boolean).join(\" \") }}",
+              "type": "string"
+            },
+            {
+              "id": "b6363a54-6a44-4ec7-b66f-7e0e9f495cd9",
+              "name": "Email",
+              "value": "={{ $json.email || ($json.customer || {}).email || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "3ff775e6-3e77-4109-b8a0-9265b0b22dd4",
+              "name": "Total",
+              "value": "={{ Number($json.total_price) }}",
+              "type": "number"
+            },
+            {
+              "id": "ad5d57b9-175c-4463-a8b2-6893e285be27",
+              "name": "Currency",
+              "value": "={{ $json.currency }}",
+              "type": "string"
+            },
+            {
+              "id": "6de44738-321f-42a9-b863-2af9fc2a6958",
+              "name": "Items",
+              "value": "={{ ($json.line_items || []).map(i => i.quantity + \"x \" + i.name).join(\", \") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "72dac117-edfd-4c9c-96cf-0c8bed265db4",
+      "name": "Order Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Order ID"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c778575c-dc48-4976-bf15-acdab7fbe3c7",
+      "name": "Log Order",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#orders",
+          "mode": "name"
+        },
+        "text": "=Paid order {{ $json.Order }}: {{ $json.Total }} {{ $json.Currency }} from {{ $json.Customer || $json.Email }}\nItems: {{ $json.Items }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "7101a558-485c-4bdc-b297-9df152c45072",
+      "name": "Alert Orders",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        460,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Order Paid": {
+      "main": [
+        [
+          {
+            "node": "Order Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Summary": {
+      "main": [
+        [
+          {
+            "node": "Log Order",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Alert Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

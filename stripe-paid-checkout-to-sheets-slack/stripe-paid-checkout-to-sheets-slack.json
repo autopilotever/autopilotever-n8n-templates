@@ -1,0 +1,233 @@
+{
+  "name": "Stripe paid checkout to Google Sheets and Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Stripe paid checkout: order log + Slack alert\n\n**Setup**\n1. **Stripe Trigger**: add your Stripe credential (Secret Key). Event is set to **checkout.session.completed**.\n2. Publish the workflow once, then copy the signing secret (`whsec_...`) of the endpoint n8n created in Stripe into the credential's **Signature Secret** field.\n3. **Get Line Items** reuses the same Stripe credential (no extra setup).\n4. Sheet headers in row 1: **Session ID, Date, Customer, Email, Amount, Currency, Items, Payment Status**.\n5. **Google Sheets**: pick the spreadsheet and sheet. Rows are matched on **Session ID**, so a repeated Stripe event updates the row instead of adding a second one.\n6. **Slack**: add your credential and channel (default `#sales`).\n\nTemplate by AutopilotEver. Connect your own credentials before running. Test with your Stripe test key first.",
+        "height": 360,
+        "width": 460,
+        "color": 7
+      },
+      "id": "dbc10ba6-5415-4d0d-955c-37abfb5cd883",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -140,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "events": [
+          "checkout.session.completed"
+        ]
+      },
+      "id": "e4f36ddb-dc9e-4e18-a75d-6a76e3085390",
+      "name": "Checkout Completed",
+      "type": "n8n-nodes-base.stripeTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "9a27b2d6-db6f-45fe-a524-b1d37402e5f1"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.stripe.com/v1/checkout/sessions/{{ $json.data.object.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "stripeApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "expand[]",
+              "value": "line_items"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fe9dd25f-01b1-45ec-bb51-e6f3d9a65d91",
+      "name": "Get Line Items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dd370201-7a6a-485f-b796-537f56f608f7",
+              "name": "Session ID",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "46e64db3-cc76-4c18-8f2c-ed4914ac8ac0",
+              "name": "Date",
+              "value": "={{ DateTime.fromSeconds($json.created).toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            },
+            {
+              "id": "39ccf172-8a7c-412f-a646-5e21cd1faa25",
+              "name": "Customer",
+              "value": "={{ ($json.customer_details || {}).name || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "da895da8-3a37-4d2d-a71e-0bf838fa67ff",
+              "name": "Email",
+              "value": "={{ ($json.customer_details || {}).email || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "2c4bcd4f-36ce-4103-9ed2-f245e1df0115",
+              "name": "Amount",
+              "value": "={{ ($json.amount_total || 0) / 100 }}",
+              "type": "number"
+            },
+            {
+              "id": "324fc270-fbc1-4f84-9b50-6c92bb968bb9",
+              "name": "Currency",
+              "value": "={{ ($json.currency || \"\").toUpperCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "3117a058-ee39-47d2-872b-6a4014843b09",
+              "name": "Items",
+              "value": "={{ (($json.line_items || {}).data || []).map(i => i.quantity + \"x \" + i.description).join(\", \") }}",
+              "type": "string"
+            },
+            {
+              "id": "581290f0-3dd2-4784-994c-013950294ba3",
+              "name": "Payment Status",
+              "value": "={{ $json.payment_status }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0ab3e921-bac0-4ad4-93be-2c1766a94132",
+      "name": "Order Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Session ID"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "57710925-8f0b-4248-ab1a-0a08119d03e8",
+      "name": "Log Order (No Duplicates)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "=New Stripe payment: {{ $json.Amount }} {{ $json.Currency }} from {{ $json.Customer || $json.Email }}\nItems: {{ $json.Items }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "7e129083-854e-41b7-b995-8e065ca0e690",
+      "name": "Alert Sales Channel",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        680,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Checkout Completed": {
+      "main": [
+        [
+          {
+            "node": "Get Line Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Line Items": {
+      "main": [
+        [
+          {
+            "node": "Order Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Summary": {
+      "main": [
+        [
+          {
+            "node": "Log Order (No Duplicates)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Alert Sales Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,322 @@
+{
+  "name": "Lapsed donor digest: AI drafts re-engagement notes, staff send them",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lapsed donor digest (AI drafts, a human sends)\n\n**Setup (about 15 minutes)**\n1. **Read Donor Log**: connect Google Sheets and pick the Donor Log sheet from the gift template (columns Gift Date, Donor Name, Email, Amount, Campaign).\n2. **Digest Settings**: set the staff email and how many months without a gift counts as lapsed (default 12).\n3. Connect OpenAI in **OpenAI Chat Model** and Gmail in **Send Digest to Staff**.\n\n**How it works:** every Monday Find Lapsed Donors groups gifts by email and keeps donors whose last gift is older than the limit (max 25 per week). The model only sees the first name, last gift month and campaign, never notes or amounts. Staff get ONE email with all drafts and send the ones they like by hand.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 560,
+        "color": 7
+      },
+      "id": "57b94551-bdfa-4d9c-9271-bb17d0b14425",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "01c03352-168d-481e-b3ad-96f69636ae68",
+      "name": "Every Monday 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6dfb8169-4f46-467f-8772-e9264526b294",
+              "name": "staffEmail",
+              "value": "team@example.org",
+              "type": "string"
+            },
+            {
+              "id": "fb9419b2-d411-44e1-8501-cf036e8176ef",
+              "name": "lapsedMonths",
+              "value": 12,
+              "type": "number"
+            },
+            {
+              "id": "b4e11b83-3a75-4866-afd6-90a19f60727f",
+              "name": "maxPerWeek",
+              "value": 25,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ef5e6349-3ef1-49b4-aa8d-bf2776c6804d",
+      "name": "Digest Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "b1eb040e-17d5-4b4b-95b2-a2c99d039e8d",
+      "name": "Read Donor Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Group the Donor Log by email, keep donors whose last gift is older than the limit.\nconst cfg = $('Digest Settings').first().json;\nconst cutoff = $now.minus({ months: cfg.lapsedMonths });\nconst donors = {};\nfor (const { json: r } of $input.all()) {\n  const email = String(r.Email || '').trim().toLowerCase();\n  const date = DateTime.fromISO(String(r['Gift Date'] || ''));\n  if (!email || !date.isValid) continue;\n  const d = donors[email] || { email, name: r['Donor Name'] || '', gifts: 0, last: null, campaign: '' };\n  d.gifts += 1;\n  if (!d.last || date > d.last) { d.last = date; d.campaign = r.Campaign || ''; d.name = r['Donor Name'] || d.name; }\n  donors[email] = d;\n}\nreturn Object.values(donors)\n  .filter(d => d.last < cutoff)\n  .sort((a, b) => b.gifts - a.gifts)\n  .slice(0, cfg.maxPerWeek)\n  .map(d => ({ json: {\n    email: d.email,\n    firstName: String(d.name).split(' ')[0] || 'friend',\n    lastGiftMonth: d.last.toFormat('LLLL yyyy'),\n    campaign: d.campaign,\n    gifts: d.gifts,\n  } }));"
+      },
+      "id": "8ba3e2ce-8dcf-42f9-9de9-14f51761626f",
+      "name": "Find Lapsed Donors",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=First name: {{ $json.firstName }}\nLast gift: {{ $json.lastGiftMonth }}\nCampaign: {{ $json.campaign }}",
+        "hasOutputParser": false,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You write short, warm re-engagement emails for a small nonprofit. 4 sentences max. Thank the donor for past support, mention one way the campaign helped (keep it general, never invent numbers), and invite them to give again or volunteer. No guilt, no pressure. Plain text, no subject line."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "7e1f1ff6-a42b-44b2-bd90-8e043a1f8db7",
+      "name": "Draft Note",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "26db386d-214b-440e-a820-cf656adc31e4",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        860,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5d2c4a14-e490-4db2-8814-475ba6cce6a5",
+              "name": "entry",
+              "value": "=To: {{ $('Find Lapsed Donors').item.json.email }} (last gift {{ $('Find Lapsed Donors').item.json.lastGiftMonth }}, {{ $('Find Lapsed Donors').item.json.gifts }} gifts)\n\n{{ $json.text }}\n\n----------",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "28bc9457-e276-4ac5-bb08-14013e8322f3",
+      "name": "Draft Line",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "entry"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ef066ee8-7e88-4251-aa66-a64b32adb272",
+      "name": "Collect Drafts",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1420,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Digest Settings').first().json.staffEmail }}",
+        "subject": "=Lapsed donors this week: {{ $json.entry.length }} drafts to review",
+        "emailType": "text",
+        "message": "=Review each draft, edit it and send it from your own inbox.\n\n{{ $json.entry.join('\\n\\n') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "042aec98-5960-4787-b006-e5af10a2c915",
+      "name": "Send Digest to Staff",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1640,
+        0
+      ],
+      "webhookId": "02ae66d5-1058-4625-b3e9-6c42755daef2"
+    }
+  ],
+  "connections": {
+    "Every Monday 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Digest Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digest Settings": {
+      "main": [
+        [
+          {
+            "node": "Read Donor Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Donor Log": {
+      "main": [
+        [
+          {
+            "node": "Find Lapsed Donors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Lapsed Donors": {
+      "main": [
+        [
+          {
+            "node": "Draft Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft Note",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Note": {
+      "main": [
+        [
+          {
+            "node": "Draft Line",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Line": {
+      "main": [
+        [
+          {
+            "node": "Collect Drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Drafts": {
+      "main": [
+        [
+          {
+            "node": "Send Digest to Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,165 @@
+{
+  "name": "QuickBooks Online: weekday reminders for overdue invoices",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Overdue invoice reminders\n\n**Setup (about 10 minutes)**\n1. **QuickBooks Online credential** (OAuth2, same as any QuickBooks node).\n2. **Every Weekday 9 AM**: change the time or days if you like (uses the workflow time zone).\n3. **Get Overdue Invoices** asks QuickBooks for invoices with an open balance and a due date before today.\n4. **Has Billing Email?** skips invoices without an email address.\n5. **Send Reminder** (Gmail): add your credential and edit the text. Sign it with your business name.\n\nThis polls QuickBooks, so you need no Intuit webhook setup. It sends a reminder every weekday until the invoice is paid: run it weekly instead if that is too often.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 470,
+        "width": 520,
+        "color": 7
+      },
+      "id": "8b987266-b692-4fbe-b921-03ac03042035",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "49c2ec8d-b6f3-44c8-b794-9349bbb0e3b1",
+      "name": "Every Weekday 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "invoice",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "query": "=WHERE Balance > '0' AND DueDate < '{{ $today.toFormat(\"yyyy-MM-dd\") }}'"
+        }
+      },
+      "id": "7cac008d-a92c-4cb9-84a8-5cee33c52d34",
+      "name": "Get Overdue Invoices",
+      "type": "n8n-nodes-base.quickbooks",
+      "typeVersion": 1,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7a8004eb-0556-4c2b-b8ce-03feb0483a34",
+              "leftValue": "={{ $json.BillEmail?.Address }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "aed79fb3-0bfc-4785-abd3-c5cc71841f5b",
+      "name": "Has Billing Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.BillEmail.Address }}",
+        "subject": "=Reminder: invoice {{ $json.DocNumber }} is past due",
+        "emailType": "text",
+        "message": "=Hi {{ $json.CustomerRef.name }},\n\nA quick reminder that invoice {{ $json.DocNumber }} was due on {{ $json.DueDate }}. The open balance is {{ $json.Balance }} USD.\n\nIf you already paid, thank you and please ignore this email. If you have a question about the invoice, just reply.\n\nThanks,\nYour business name",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9e04eba8-8a2a-49e7-8ee9-75312ffcdf7b",
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        80
+      ],
+      "webhookId": "cb5b0f3b-dd0e-466e-a517-49bd5dfecde5"
+    }
+  ],
+  "connections": {
+    "Every Weekday 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Overdue Invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Overdue Invoices": {
+      "main": [
+        [
+          {
+            "node": "Has Billing Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Billing Email?": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

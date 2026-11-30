@@ -1,0 +1,519 @@
+{
+  "name": "Social media queue: Google Sheets to LinkedIn, X and a Facebook Page with Slack approval",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Social media queue with approval\n\nOne post per day from a Google Sheet, approved in Slack, then sent to LinkedIn, X and a Facebook Page.\n\n**Setup (about 45 minutes, most of it in the developer portals)**\n1. **Get Ready Posts**: sheet headers **ID, Text, X Text, Link, Status, Result, Posted At**. Rows with Status `ready` are picked, oldest first.\n2. **Approve in Slack**: Slack credential + channel (default `#social`). Waits up to 1 day, then counts as Skip.\n3. **Post to LinkedIn**: LinkedIn Community Management OAuth2 credential (n8n's pick for new LinkedIn apps), then choose the person. Posting as an organization needs LinkedIn's app review.\n4. **Post to X**: X OAuth2 API credential. The n8n X node sends text only (no images). X API calls are paid per request: check X's pricing page.\n5. **Post to Facebook Page**: Facebook Graph API credential with a Page access token (pages_manage_posts). Replace `YOUR_PAGE_ID` or set the n8n variable `FACEBOOK_PAGE_ID`.\n6. Delete any platform branch you do not use and its line in **Collect Results**.\n\nEach platform node continues on error, so one failure does not stop the others. **Collect Results** writes ok or failed per platform into the sheet.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 560,
+        "color": 7
+      },
+      "id": "f5b54206-4844-43d7-aa5b-c18af498f4f7",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -720
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "57222560-f503-46db-a8bb-3e7d6a368ab6",
+      "name": "Every Day 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "ready"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c453a1d4-673d-4608-87f0-172814f002b0",
+      "name": "Get Ready Posts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "maxItems": 1
+      },
+      "id": "acc979fe-dd1d-4540-bd0c-bee360a0b7ad",
+      "name": "Next Post",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#social",
+          "mode": "name"
+        },
+        "message": "=*Post today?*\n\n{{ $('Next Post').item.json.Text }}\n\nLink: {{ $('Next Post').item.json.Link }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Post it",
+            "disapproveLabel": "Skip"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 1,
+              "resumeUnit": "days"
+            }
+          }
+        }
+      },
+      "id": "1f1aeed0-d3b4-4876-b3f7-bd1134844a6a",
+      "name": "Approve in Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ],
+      "webhookId": "601726c8-b0e8-4577-8387-1e3ebf002a3a"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2f601c9c-09ba-4475-831b-842e0ace8b1f",
+              "leftValue": "={{ $json.data.approved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "fe085dda-e994-43ee-8682-5c58738f0c74",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "communityManagement",
+        "resource": "post",
+        "operation": "create",
+        "postAs": "person",
+        "person": "",
+        "text": "={{ $('Next Post').item.json.Text }}\n\n{{ $('Next Post').item.json.Link }}",
+        "shareMediaCategory": "NONE",
+        "additionalFields": {
+          "visibility": "PUBLIC"
+        }
+      },
+      "id": "731ad33e-6086-4e4c-8ba9-7d146956b9e0",
+      "name": "Post to LinkedIn",
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        -120
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "tweet",
+        "operation": "create",
+        "text": "={{ ($('Next Post').item.json['X Text'] || $('Next Post').item.json.Text).slice(0, 280) }}",
+        "additionalFields": {}
+      },
+      "id": "dd3ee90c-8c21-41f3-8f35-0c297bcdf24c",
+      "name": "Post to X",
+      "type": "n8n-nodes-base.twitter",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "hostUrl": "graph.facebook.com",
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "={{ $vars.FACEBOOK_PAGE_ID || \"YOUR_PAGE_ID\" }}",
+        "edge": "feed",
+        "sendBinaryData": false,
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "message",
+                "value": "={{ $('Next Post').item.json.Text }}"
+              },
+              {
+                "name": "link",
+                "value": "={{ $('Next Post').item.json.Link }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "f6b5c044-c461-4598-b309-92b6a0682f95",
+      "name": "Post to Facebook Page",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        320
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "numberInputs": 3,
+        "chooseBranchMode": "waitForAll",
+        "output": "specifiedInput",
+        "useDataOfInput": 1
+      },
+      "id": "92e570f7-7dbc-47b8-821a-63ac89f97a87",
+      "name": "Wait for All Three",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1400,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One status line for the sheet: ok or failed per platform\nconst check = (name) => {\n  try { return $(name).first().json.error ? 'failed' : 'ok'; } catch (e) { return 'skipped'; }\n};\nconst r = { LinkedIn: check('Post to LinkedIn'), X: check('Post to X'), Facebook: check('Post to Facebook Page') };\nconst failed = Object.values(r).includes('failed');\nreturn [{ json: {\n  ID: $('Next Post').first().json.ID,\n  Status: failed ? 'check' : 'posted',\n  Result: Object.entries(r).map(([k, v]) => `${k}: ${v}`).join(', '),\n  'Posted At': $now.toFormat('yyyy-MM-dd HH:mm'),\n} }];"
+      },
+      "id": "961a8b45-f0d9-48ba-838e-47325445b35c",
+      "name": "Collect Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "a7a903d4-3da9-4807-802d-0e7fe679df32",
+      "name": "Mark as Posted",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1840,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2c0bc7ec-0ef7-4e45-9dcf-1a0c3e5cfe1a",
+              "name": "ID",
+              "value": "={{ $('Next Post').item.json.ID }}",
+              "type": "string"
+            },
+            {
+              "id": "6a7e9ca9-3545-4d00-9cd3-9a01b103e1d7",
+              "name": "Status",
+              "value": "skipped",
+              "type": "string"
+            },
+            {
+              "id": "ca64734b-8286-4354-80b7-3554a6a570f0",
+              "name": "Result",
+              "value": "Not approved in Slack",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "47bbdf57-485f-4029-859e-b6bcc29f10f0",
+      "name": "Mark as Skipped",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1160,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "1c459ce2-c5e2-4cf0-b07d-50381f17de4a",
+      "name": "Update Skipped Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1400,
+        540
+      ]
+    }
+  ],
+  "connections": {
+    "Every Day 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Ready Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Ready Posts": {
+      "main": [
+        [
+          {
+            "node": "Next Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next Post": {
+      "main": [
+        [
+          {
+            "node": "Approve in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve in Slack": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Post to LinkedIn",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Post to X",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Post to Facebook Page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as Skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Skipped": {
+      "main": [
+        [
+          {
+            "node": "Update Skipped Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for All Three": {
+      "main": [
+        [
+          {
+            "node": "Collect Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Results": {
+      "main": [
+        [
+          {
+            "node": "Mark as Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to LinkedIn": {
+      "main": [
+        [
+          {
+            "node": "Wait for All Three",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to X": {
+      "main": [
+        [
+          {
+            "node": "Wait for All Three",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Post to Facebook Page": {
+      "main": [
+        [
+          {
+            "node": "Wait for All Three",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

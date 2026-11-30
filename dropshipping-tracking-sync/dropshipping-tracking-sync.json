@@ -1,0 +1,384 @@
+{
+  "name": "Dropshipping: supplier tracking to Shopify fulfillment",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Supplier tracking number to Shopify (fulfillment + customer email)\n\n**Setup (about 15 minutes)**\n1. **Config**: shop subdomain (without .myshopify.com), a supported Admin API version, your supplier's order status URL.\n2. **Shopify GraphQL** nodes use the Shopify Access Token credential. The app behind the token needs a fulfillment scope such as write_merchant_managed_fulfillment_orders (plus read_orders). The n8n Shopify OAuth2 credential only asks for order and product scopes.\n3. **Get Supplier Status**: generic HTTP Request; map carrier, trackingNumber and trackingUrl to your supplier's response.\n4. Uses the **Order Log** sheet from the order workflow (Status = Ordered).\n\nnotifyCustomer = true makes Shopify send its shipping email. Check userErrors in the output on the first runs.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 540,
+        "color": 7
+      },
+      "id": "78e9d95f-3fe7-4fd5-ba87-be841329a212",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "c190862a-b517-47f3-bb49-d1146e51f5d8",
+      "name": "Every 2 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34a356af-8a3b-468f-bf4f-3423cf946503",
+              "name": "shopSubdomain",
+              "value": "your-store",
+              "type": "string"
+            },
+            {
+              "id": "223f1f1c-e5ed-4c6b-ae30-8954fc5374e2",
+              "name": "apiVersion",
+              "value": "2026-10",
+              "type": "string"
+            },
+            {
+              "id": "6df8fc92-79d3-4205-b374-5969edd303fa",
+              "name": "supplierStatusUrl",
+              "value": "https://api.your-supplier.com/v1/orders/",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3881d8ba-b7ae-42b9-be1a-b975348070ac",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {},
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "Ordered"
+            }
+          ]
+        }
+      },
+      "id": "ed3f32a8-05a2-49f2-82c3-ab084fcb7605",
+      "name": "Ordered Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.supplierStatusUrl }}{{ $json['Supplier Order ID'] }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "e2802bbd-5e61-45b8-bc9d-241a84b18c7e",
+      "name": "Get Supplier Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bab40086-242c-4504-988c-7551c9056c3c",
+              "leftValue": "={{ $json.trackingNumber }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "d73ab16b-03cd-42a9-aa3e-c9b170d9f6bf",
+      "name": "Shipped?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://{{ $('Config').first().json.shopSubdomain }}.myshopify.com/admin/api/{{ $('Config').first().json.apiVersion }}/graphql.json",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "shopifyAccessTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: \"query($id: ID!) { order(id: $id) { fulfillmentOrders(first: 5) { nodes { id status } } } }\", variables: { id: \"gid://shopify/Order/\" + $('Ordered Rows').item.json[\"Order ID\"] } }) }}",
+        "options": {}
+      },
+      "id": "52e16ddd-a8a1-46f4-9920-7bc64dd6ae17",
+      "name": "Get Fulfillment Order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// First OPEN fulfillment order of the Shopify order, plus the tracking data from the supplier.\nconst out = [];\n$input.all().forEach((item, i) => {\n  const nodes = item.json.data?.order?.fulfillmentOrders?.nodes || [];\n  const open = nodes.find(n => n.status === 'OPEN');\n  const sup = $('Get Supplier Status').itemMatching(i).json;\n  out.push({ json: { fulfillmentOrderId: open ? open.id : null, carrier: sup.carrier, tracking: sup.trackingNumber,\n    trackingUrl: sup.trackingUrl, rowNumber: $('Ordered Rows').itemMatching(i).json.row_number } });\n});\nreturn out;"
+      },
+      "id": "03b56112-3db7-40ba-be4b-56dd7730f99c",
+      "name": "Pick Open Fulfillment Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://{{ $('Config').first().json.shopSubdomain }}.myshopify.com/admin/api/{{ $('Config').first().json.apiVersion }}/graphql.json",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "shopifyAccessTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: \"mutation($f: FulfillmentInput!) { fulfillmentCreate(fulfillment: $f) { fulfillment { id status } userErrors { field message } } }\", variables: { f: { lineItemsByFulfillmentOrder: [{ fulfillmentOrderId: $json.fulfillmentOrderId }], notifyCustomer: true, trackingInfo: { company: $json.carrier, number: $json.tracking, url: $json.trackingUrl } } } }) }}",
+        "options": {}
+      },
+      "id": "5747120a-65a6-4a1a-b95f-270fb45e6c04",
+      "name": "Create Fulfillment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $('Pick Open Fulfillment Order').item.json.rowNumber }}",
+            "Status": "Shipped",
+            "Tracking": "={{ $('Pick Open Fulfillment Order').item.json.tracking }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Tracking",
+              "displayName": "Tracking",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "713b8013-e3fa-41fb-ae6c-39e2db359fb8",
+      "name": "Mark Shipped",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1320,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Every 2 Hours": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Ordered Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ordered Rows": {
+      "main": [
+        [
+          {
+            "node": "Get Supplier Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Supplier Status": {
+      "main": [
+        [
+          {
+            "node": "Shipped?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shipped?": {
+      "main": [
+        [
+          {
+            "node": "Get Fulfillment Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Fulfillment Order": {
+      "main": [
+        [
+          {
+            "node": "Pick Open Fulfillment Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Open Fulfillment Order": {
+      "main": [
+        [
+          {
+            "node": "Create Fulfillment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Fulfillment": {
+      "main": [
+        [
+          {
+            "node": "Mark Shipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

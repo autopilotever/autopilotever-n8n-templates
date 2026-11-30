@@ -1,0 +1,212 @@
+{
+  "name": "Outlook attachments to OneDrive, log in Excel, alert in Teams",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Outlook attachments to OneDrive + Excel + Teams\n\n**Setup (about 25 minutes)**\n1. **New Email with Attachment** (Microsoft Outlook Trigger): Outlook credential. Filters: Has Attachments on; Options: Download Attachments on. Polls every minute.\n2. **One Item per Attachment** splits the files (binary `data`).\n3. **Save to OneDrive**: OneDrive credential, set Parent ID to the target folder ID.\n4. **Log in Excel**: Excel credential, pick the Workbook (in OneDrive) and Sheet with columns Received, From, Subject, File, Link.\n5. **Alert in Teams**: Teams credential (OAuth2), pick Team and Channel.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 420,
+        "width": 520,
+        "color": 7
+      },
+      "id": "a0e8d8ee-870b-4127-b467-5672d98f3cc7",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "output": "raw",
+        "filters": {
+          "hasAttachments": true
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "558938bd-5c5b-4af4-b576-5bf7b39b6b9d",
+      "name": "New Email with Attachment",
+      "type": "n8n-nodes-base.microsoftOutlookTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per attachment (the trigger puts them in attachment_0, attachment_1, ...)\nconst out = [];\nfor (const item of $input.all()) {\n  for (const key of Object.keys(item.binary || {})) {\n    const file = item.binary[key];\n    out.push({\n      json: {\n        subject: item.json.subject,\n        from: item.json.from?.emailAddress?.address || '',\n        received: item.json.receivedDateTime,\n        fileName: file.fileName,\n      },\n      binary: { data: file },\n    });\n  }\n}\nreturn out;"
+      },
+      "id": "f4aab17d-7bc0-42cc-a81f-52c7df8957d8",
+      "name": "One Item per Attachment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fileName": "={{ $json.fileName }}",
+        "parentId": "",
+        "binaryData": true,
+        "binaryPropertyName": "data"
+      },
+      "id": "73adc88a-90cc-422d-a596-5052a5d0a63a",
+      "name": "Save to OneDrive",
+      "type": "n8n-nodes-base.microsoftOneDrive",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "worksheet",
+        "operation": "append",
+        "workbook": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "worksheet": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "fieldsUi": {
+          "values": [
+            {
+              "column": "Received",
+              "fieldValue": "={{ $('One Item per Attachment').item.json.received }}"
+            },
+            {
+              "column": "From",
+              "fieldValue": "={{ $('One Item per Attachment').item.json.from }}"
+            },
+            {
+              "column": "Subject",
+              "fieldValue": "={{ $('One Item per Attachment').item.json.subject }}"
+            },
+            {
+              "column": "File",
+              "fieldValue": "={{ $('One Item per Attachment').item.json.fileName }}"
+            },
+            {
+              "column": "Link",
+              "fieldValue": "={{ $('Save to OneDrive').item.json.webUrl }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "85971d41-0b49-4905-8ebd-98052adce05c",
+      "name": "Log in Excel",
+      "type": "n8n-nodes-base.microsoftExcel",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "channelMessage",
+        "teamId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "contentType": "text",
+        "message": "=New attachment saved: {{ $('One Item per Attachment').item.json.fileName }} from {{ $('One Item per Attachment').item.json.from }} ({{ $('Save to OneDrive').item.json.webUrl }})",
+        "options": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "cf32a80c-2346-473a-a36c-4903109ecc6b",
+      "name": "Alert in Teams",
+      "type": "n8n-nodes-base.microsoftTeams",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "New Email with Attachment": {
+      "main": [
+        [
+          {
+            "node": "One Item per Attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Item per Attachment": {
+      "main": [
+        [
+          {
+            "node": "Save to OneDrive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to OneDrive": {
+      "main": [
+        [
+          {
+            "node": "Log in Excel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log in Excel": {
+      "main": [
+        [
+          {
+            "node": "Alert in Teams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

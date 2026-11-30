@@ -1,0 +1,216 @@
+{
+  "name": "Loop Over Items: nested loop with Reset",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Nested Loop Over Items (loop inside a loop)\n\nEach Customer takes one customer at a time. Customer Orders creates that customer's orders, Each Order loops over them, then hands back to Each Customer.\n\n**The fix that makes it work:** Each Order > Options > Reset is an expression:\n`{{ $prevNode.name === 'Customer Orders' }}`\n- Reset off: the inner loop only runs for the first customer, later customers go straight to done.\n- Reset on (fixed true): the inner loop restarts on every pass and never ends.\n- Reset as this expression: it restarts only when new orders arrive.\n\nRename the nodes? Update the name inside the expression too.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 520,
+        "width": 480,
+        "color": 7
+      },
+      "id": "b5e938ca-fd69-43f1-a531-6bb6dd645302",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "6a578254-bd18-4cfe-b95e-a6364fbe0913",
+      "name": "Run Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 3 sample customers.\nreturn ['Ana', 'Ben', 'Cleo'].map(customer => ({ json: { customer } }));"
+      },
+      "id": "568dc0e9-1bce-4b35-9c90-2e438ffc1332",
+      "name": "Customers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "93278318-dd58-440b-97f0-edf9ef04de08",
+      "name": "Each Customer",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 2 sample orders for the current customer. Replace with a lookup (HTTP Request, Sheets, database).\nconst c = $('Each Customer').first().json;\nreturn ['A', 'B'].map(x => ({ json: { customer: c.customer, order: c.customer + '-' + x } }));"
+      },
+      "id": "c9fee4b4-d03a-465f-8268-453869067452",
+      "name": "Customer Orders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {
+          "reset": "={{ $prevNode.name === 'Customer Orders' }}"
+        }
+      },
+      "id": "e0998cd0-b358-4d21-bc9e-809f6708ea9b",
+      "name": "Each Order",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        900,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9b0a7e26-cd35-473d-9a9c-4b16be2d24e2",
+              "name": "processed",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "86342eb0-48c4-4acb-98d7-bbddde5b7b1d",
+      "name": "Process Order",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1140,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Runs once at the end with every processed order.\nreturn [{ json: { orders: $input.all().length } }];"
+      },
+      "id": "42e1998b-73a9-4d74-a5cd-35d61fdfc8b3",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        -120
+      ]
+    }
+  ],
+  "connections": {
+    "Run Workflow": {
+      "main": [
+        [
+          {
+            "node": "Customers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customers": {
+      "main": [
+        [
+          {
+            "node": "Each Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each Customer": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Customer Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Orders": {
+      "main": [
+        [
+          {
+            "node": "Each Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each Order": {
+      "main": [
+        [
+          {
+            "node": "Each Customer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Process Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Order": {
+      "main": [
+        [
+          {
+            "node": "Each Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

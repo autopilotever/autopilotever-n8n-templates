@@ -1,0 +1,243 @@
+{
+  "name": "Scrape a product list into Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Scrape a product list into Google Sheets\n\n**Setup**\n1. **Page URLs** lists the pages to fetch. It points at books.toscrape.com, a public practice site made for scraping. Change the URLs and the CSS selectors in **Extract Fields** for your own target.\n2. **Fetch Page** waits 2 seconds between requests and sends a User-Agent. Put your own contact URL in it.\n3. Sheet headers in row 1: **URL, Title, Price, Stock, Checked At**.\n4. **Save Products**: add your Google Sheets credential, pick the spreadsheet and sheet. Rows are matched on **URL**, so running it again updates prices instead of adding duplicates.\n\nOnly scrape pages you are allowed to: check the site's terms and robots.txt. Pages that build their content with JavaScript come back empty here (see the article).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 420,
+        "width": 480,
+        "color": 7
+      },
+      "id": "0fd3261e-1a01-480d-85e6-4bfc46a9ef93",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -480
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ba7bbef0-5782-49c4-aea2-4b7a23c58462",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pages to scrape. books.toscrape.com is a public practice site built for scraping.\n// Swap in your own URLs, and keep the list short: one request every 2 seconds.\nconst base = 'https://books.toscrape.com/catalogue/page-';\nconst pages = 5;\nreturn Array.from({ length: pages }, (_, i) => ({ json: { url: `${base}${i + 1}.html` } }));"
+      },
+      "id": "12289ea1-a252-4cb9-8e47-84d322a027ef",
+      "name": "Page URLs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; n8n scraper; +https://example.com/contact)"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 2000
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "9b53890e-f394-4a40-b1a0-33b867d0e032",
+      "name": "Fetch Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "sourceData": "json",
+        "dataPropertyName": "data",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "titles",
+              "cssSelector": "article.product_pod h3 a",
+              "returnValue": "attribute",
+              "attribute": "title",
+              "returnArray": true
+            },
+            {
+              "key": "links",
+              "cssSelector": "article.product_pod h3 a",
+              "returnValue": "attribute",
+              "attribute": "href",
+              "returnArray": true
+            },
+            {
+              "key": "prices",
+              "cssSelector": "article.product_pod p.price_color",
+              "returnValue": "text",
+              "returnArray": true
+            },
+            {
+              "key": "stock",
+              "cssSelector": "article.product_pod p.availability",
+              "returnValue": "text",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {
+          "trimValues": true
+        }
+      },
+      "id": "6ae5d019-0079-4fa8-af72-a10eb9dad687",
+      "name": "Extract Fields",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The HTML node returns one array per field. Turn them into one item per product.\nconst out = [];\nfor (const item of $input.all()) {\n  const d = item.json;\n  (d.titles || []).forEach((title, i) => {\n    out.push({ json: {\n      URL: new URL(d.links[i], 'https://books.toscrape.com/catalogue/').href,\n      Title: title,\n      Price: parseFloat(String(d.prices[i] || '').replace(/[^0-9.]/g, '')) || null,\n      Stock: (d.stock[i] || '').trim(),\n      'Checked At': $now.toFormat('yyyy-MM-dd HH:mm'),\n    }});\n  });\n}\nreturn out;"
+      },
+      "id": "befee157-9af7-417d-bab0-16315e30fc1e",
+      "name": "One Row per Product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "URL"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "9882bd56-b78a-4c36-8985-1772cf3f1a1c",
+      "name": "Save Products",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Run Manually": {
+      "main": [
+        [
+          {
+            "node": "Page URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page URLs": {
+      "main": [
+        [
+          {
+            "node": "Fetch Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Page": {
+      "main": [
+        [
+          {
+            "node": "Extract Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Fields": {
+      "main": [
+        [
+          {
+            "node": "One Row per Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Row per Product": {
+      "main": [
+        [
+          {
+            "node": "Save Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

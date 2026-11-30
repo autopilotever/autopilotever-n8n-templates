@@ -1,0 +1,152 @@
+{
+  "name": "MCP sub-workflow: order status by order ID",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Order status sub-workflow\n\n**Setup (about 5 minutes)**\n1. Import this workflow first. **When Called by a Tool** expects one input: `orderId`.\n2. **Get Order** reads an **Orders** sheet with the columns **Order ID, Status, Tracking, Updated**.\n3. **Order Answer** returns a short result the MCP client can read. No match = \"not found\".\n4. In the MCP workflow, pick this workflow in **Check Order Status**.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 400,
+        "width": 520,
+        "color": 7
+      },
+      "id": "8fbb7151-f81e-4a12-a49a-3f0f89d1a7a0",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "orderId",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "c245bd77-be7d-422a-9315-42b4b79f505f",
+      "name": "When Called by a Tool",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Order ID",
+              "lookupValue": "={{ $json.orderId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e0f190af-78b7-4505-9605-2f76be09e272",
+      "name": "Get Order",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ea308f34-524e-44ab-bbad-7d977acb8a7a",
+              "name": "orderId",
+              "value": "={{ $('When Called by a Tool').first().json.orderId }}",
+              "type": "string"
+            },
+            {
+              "id": "38040ace-2ea0-460f-b30f-837cb172dea9",
+              "name": "status",
+              "value": "={{ $json.Status || \"not found\" }}",
+              "type": "string"
+            },
+            {
+              "id": "8d18999d-685f-4969-86a7-301776d3f85a",
+              "name": "tracking",
+              "value": "={{ $json.Tracking || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "d911fb77-4763-4375-95b7-46af1e0b051e",
+              "name": "updated",
+              "value": "={{ $json.Updated || \"\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "23aab862-34d0-47cd-96dc-acea0509502f",
+      "name": "Order Answer",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When Called by a Tool": {
+      "main": [
+        [
+          {
+            "node": "Get Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Order": {
+      "main": [
+        [
+          {
+            "node": "Order Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

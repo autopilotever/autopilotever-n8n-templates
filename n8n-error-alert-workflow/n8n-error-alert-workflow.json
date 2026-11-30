@@ -1,0 +1,274 @@
+{
+  "name": "n8n error handling: failure alert workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Error workflow: alert + log every failed run\n\n**Setup (about 5 minutes)**\n1. Save and **publish** this workflow. n8n 2.44 only runs a published error workflow (the docs still say otherwise). Publish again after every edit.\n2. In every workflow you want to watch: **Settings > Error Workflow** and pick this one.\n3. **Config**: set your Slack channel.\n4. **Slack** and **Google Sheets**: add your credentials, pick the log sheet (columns: Time, Workflow, Failed Node, Error, Execution URL, Mode).\n\nIt only fires for automatic runs (trigger, schedule, webhook). Manual test runs never call the error workflow. Execution ID and URL are only there when the failed run was saved; a failure inside the trigger node itself arrives as `trigger.error` with no execution data, so the fields below fall back to it.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 520,
+        "color": 7
+      },
+      "id": "e57f91d8-611b-4f46-86bb-2133caa6a654",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -480
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "086e7baa-8ddd-4f7c-9d03-a99f57df98fe",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ef24fd56-779d-41a7-bcb1-109a7a0b962d",
+              "name": "slackChannel",
+              "value": "#n8n-alerts",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "527484f3-3553-45c7-b7e9-85e197405af7",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7a8a7d42-7506-43be-b3fe-fe3fc0306721",
+              "name": "workflow",
+              "value": "={{ $('Error Trigger').item.json.workflow.name }}",
+              "type": "string"
+            },
+            {
+              "id": "4a0681c3-f8fc-4fe6-aa05-902402f04567",
+              "name": "failedNode",
+              "value": "={{ $('Error Trigger').item.json.execution?.lastNodeExecuted ?? $('Error Trigger').item.json.trigger?.error?.node?.name ?? 'trigger' }}",
+              "type": "string"
+            },
+            {
+              "id": "dc972114-c281-4d77-a288-61b1faf2d321",
+              "name": "error",
+              "value": "={{ $('Error Trigger').item.json.execution?.error?.message ?? $('Error Trigger').item.json.trigger?.error?.message ?? 'no message' }}",
+              "type": "string"
+            },
+            {
+              "id": "5f1d41c2-0058-4391-adb0-fb14820c57e2",
+              "name": "executionUrl",
+              "value": "={{ $('Error Trigger').item.json.execution?.url ?? 'not saved' }}",
+              "type": "string"
+            },
+            {
+              "id": "7559bb37-ec42-409e-8a25-4aa1148c8c32",
+              "name": "mode",
+              "value": "={{ $('Error Trigger').item.json.execution?.mode ?? $('Error Trigger').item.json.trigger?.mode }}",
+              "type": "string"
+            },
+            {
+              "id": "9c3feefe-2c2b-4436-8ed1-96666a45c0d2",
+              "name": "time",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7725316b-b5bf-4711-9128-f7b6fcd9727b",
+      "name": "Build Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.slackChannel }}",
+          "mode": "name"
+        },
+        "text": "=:rotating_light: *{{ $json.workflow }}* failed at *{{ $json.failedNode }}*\n{{ $json.error }}\n{{ $json.executionUrl }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "26dea765-b33d-442e-be61-4f5046121a5a",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Time": "={{ $json.time }}",
+            "Workflow": "={{ $json.workflow }}",
+            "Failed Node": "={{ $json.failedNode }}",
+            "Error": "={{ $json.error }}",
+            "Execution URL": "={{ $json.executionUrl }}",
+            "Mode": "={{ $json.mode }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Time",
+              "displayName": "Time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Workflow",
+              "displayName": "Workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Failed Node",
+              "displayName": "Failed Node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Execution URL",
+              "displayName": "Execution URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Mode",
+              "displayName": "Mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9f77f6bc-e529-49d3-a6e2-c0522db015ba",
+      "name": "Log Failure",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Build Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Alert": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

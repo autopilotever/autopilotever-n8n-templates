@@ -1,0 +1,385 @@
+{
+  "name": "Property management: maintenance request intake with urgent alerts",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Maintenance request intake\n\n**Setup (about 20 minutes)**\n1. **New Request** is a Webhook (POST) with **Header Auth**. Send your tenant form to it with the fields `name, email, unit, property, issue, permission_to_enter`.\n2. **Clean Request** marks a request urgent when the text mentions water, leak, flood, gas, smoke, fire, no heat, no power, sparks or a broken lock. Edit the word list to match your lease.\n3. **Log Request**: Google Sheet **Requests** with the columns **Received, Property, Unit, Tenant, Email, Issue, Urgent, Permission to Enter, Status**.\n4. **Alert On-Call** posts urgent requests to `#maintenance-urgent`, the rest go to `#maintenance`.\n5. **Confirm to Tenant** emails the tenant. It never promises a repair time.\n\nGas smell or fire: the form itself must tell tenants to call 911 and the gas company first.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 600,
+        "color": 7
+      },
+      "id": "af617203-6d51-4ce2-83b3-e1ff9a290a1d",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -320,
+        -700
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "maintenance-request",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "a177d8c1-84d5-47fb-b23b-567cf6ac950e",
+      "name": "New Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "7a1b1996-1e77-4e7e-8679-1d13fe15600e"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dde23150-f2ab-4279-94d4-6c5b3e904ed0",
+              "name": "tenant",
+              "value": "={{ ($json.body.name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "94183a44-2843-451f-ac4a-ef77280a51de",
+              "name": "email",
+              "value": "={{ ($json.body.email || \"\").trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "5f94f426-74aa-40f2-a53c-da01c8e62ee1",
+              "name": "property",
+              "value": "={{ $json.body.property || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "52e4bcca-f654-4f15-954a-337e2c125af5",
+              "name": "unit",
+              "value": "={{ String($json.body.unit || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "85108c03-9d3b-44b7-879c-a23c76ec62e4",
+              "name": "issue",
+              "value": "={{ ($json.body.issue || \"\").trim().slice(0, 1000) }}",
+              "type": "string"
+            },
+            {
+              "id": "474500db-068d-4315-9f64-0fc2e7ee914d",
+              "name": "permission",
+              "value": "={{ String($json.body.permission_to_enter).toLowerCase() === \"yes\" ? \"yes\" : \"no\" }}",
+              "type": "string"
+            },
+            {
+              "id": "caf13b1a-6a03-451c-a887-fdd288ddb563",
+              "name": "urgent",
+              "value": "={{ /water|leak|flood|gas|smoke|fire|no heat|no power|spark|lock/i.test($json.body.issue || \"\") }}",
+              "type": "boolean"
+            },
+            {
+              "id": "e2f94e72-a575-4049-b717-cabb20279e0a",
+              "name": "receivedAt",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dc5dd082-8d0e-4a52-ad56-90bcc79ddc6e",
+      "name": "Clean Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "09d469a3-34c9-4804-b812-3286a42d91ad",
+              "name": "Received",
+              "value": "={{ $json.receivedAt }}",
+              "type": "string"
+            },
+            {
+              "id": "0c497093-462b-4817-adb4-e4253701cf85",
+              "name": "Property",
+              "value": "={{ $json.property }}",
+              "type": "string"
+            },
+            {
+              "id": "620b4ccb-7fe7-4b67-89c0-18fbd3634fe4",
+              "name": "Unit",
+              "value": "={{ $json.unit }}",
+              "type": "string"
+            },
+            {
+              "id": "062243b1-7b28-424c-b4f8-75e98edac0f0",
+              "name": "Tenant",
+              "value": "={{ $json.tenant }}",
+              "type": "string"
+            },
+            {
+              "id": "54104981-cf38-44ae-9094-9dd105b75bcc",
+              "name": "Email",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "f3535ce1-5d59-47eb-b1fc-e436efaa8145",
+              "name": "Issue",
+              "value": "={{ $json.issue }}",
+              "type": "string"
+            },
+            {
+              "id": "5a594468-5150-41ac-91b7-26839c24bc1e",
+              "name": "Urgent",
+              "value": "={{ $json.urgent ? \"yes\" : \"no\" }}",
+              "type": "string"
+            },
+            {
+              "id": "50f1b3ca-ff16-40bd-a0a0-6b52030e1c3f",
+              "name": "Permission to Enter",
+              "value": "={{ $json.permission }}",
+              "type": "string"
+            },
+            {
+              "id": "01d066e8-6b94-425b-893c-bc8a6a30dbe8",
+              "name": "Status",
+              "value": "new",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "739e43aa-b833-4f79-aef5-f29a7a1aa15e",
+      "name": "Request Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "0f970660-df05-4ec4-8c95-48746955b6a4",
+      "name": "Log Request",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "da2c9a8c-e0dd-4365-a277-b02847a348a7",
+              "leftValue": "={{ $('Clean Request').first().json.urgent }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "66475b59-b54d-45b9-9dc6-fbdd95ba5f8a",
+      "name": "Urgent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#maintenance-urgent",
+          "mode": "name"
+        },
+        "text": "=URGENT maintenance: {{ $('Clean Request').first().json.property }} unit {{ $('Clean Request').first().json.unit }}\n{{ $('Clean Request').first().json.issue }}\nTenant: {{ $('Clean Request').first().json.tenant }}, {{ $('Clean Request').first().json.email }}. Permission to enter: {{ $('Clean Request').first().json.permission }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "9a5a9945-7ea4-41fe-becb-c7043bc3c02b",
+      "name": "Alert On-Call",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#maintenance",
+          "mode": "name"
+        },
+        "text": "=New request: {{ $('Clean Request').first().json.property }} unit {{ $('Clean Request').first().json.unit }}: {{ $('Clean Request').first().json.issue }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "df68bcdc-a68a-415e-98be-5e51bf0f509a",
+      "name": "Post to Queue",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Request').first().json.email }}",
+        "subject": "=We received your maintenance request (unit {{ $('Clean Request').first().json.unit }})",
+        "emailType": "text",
+        "message": "=Hi {{ $('Clean Request').first().json.tenant }},\n\nThanks, we received your request:\n\"{{ $('Clean Request').first().json.issue }}\"\n\nOur maintenance team will contact you to schedule a visit. If there is a gas smell, fire or flooding, call 911 and the utility company first.\n\n[Your name]\n[Company name] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "04f89354-175b-4d71-a99f-0724ee600422",
+      "name": "Confirm to Tenant",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        260
+      ],
+      "webhookId": "2e521634-47fc-4256-83ae-631f59b9386d"
+    }
+  ],
+  "connections": {
+    "New Request": {
+      "main": [
+        [
+          {
+            "node": "Clean Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Request": {
+      "main": [
+        [
+          {
+            "node": "Request Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Row": {
+      "main": [
+        [
+          {
+            "node": "Log Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Request": {
+      "main": [
+        [
+          {
+            "node": "Urgent?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Confirm to Tenant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Urgent?": {
+      "main": [
+        [
+          {
+            "node": "Alert On-Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post to Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

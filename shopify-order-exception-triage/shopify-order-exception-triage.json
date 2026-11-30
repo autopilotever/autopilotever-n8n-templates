@@ -1,0 +1,394 @@
+{
+  "name": "Shopify: AI triage of new orders, Slack alert for orders that need a look",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Shopify order exception triage\n\n**Setup (about 20 minutes)**\n1. **New Order**: Shopify credential. Authentication is set to **OAuth2** (an app from the Shopify Dev Dashboard). The node default, API Key, belongs to the retired legacy custom apps.\n2. **Order Facts** keeps only what the check needs (no customer address or phone).\n3. **Check Order** asks the model for ok or needs_review plus one reason, in a fixed JSON format (**Verdict Format**). Edit the rules in the prompt for your store.\n4. **Needs Review?** sends flagged orders to Slack (default `#orders`). Nothing is changed in Shopify.\n5. **Log Order**: Google Sheets with headers **Order, Total, Verdict, Reason, Checked At**, matched on Order.\n6. Add your OpenAI credential to **OpenAI Chat Model**.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 580,
+        "color": 7
+      },
+      "id": "943455cf-f2ad-4c13-9b0a-2eda75ad8950",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -680
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "topic": "orders/create"
+      },
+      "id": "c2550655-1f39-42d3-be10-5510f07c2cac",
+      "name": "New Order",
+      "type": "n8n-nodes-base.shopifyTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "af9607a3-3e99-41df-9f1d-866218a39eb9"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3218af0b-342d-4430-ad2b-d3add60a3003",
+              "name": "order",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "2c349576-ab8d-4312-9ff0-98f7006cbac6",
+              "name": "total",
+              "value": "={{ $json.total_price }}",
+              "type": "string"
+            },
+            {
+              "id": "eac288b6-5760-4355-ae2a-d977c53c8561",
+              "name": "currency",
+              "value": "={{ $json.currency }}",
+              "type": "string"
+            },
+            {
+              "id": "80a7b881-f243-4db4-8775-5a237c194ba8",
+              "name": "items",
+              "value": "={{ ($json.line_items || []).map(i => i.quantity + \" x \" + i.title).join(\", \") }}",
+              "type": "string"
+            },
+            {
+              "id": "e0e764fc-920a-419b-ae09-f99fd8942054",
+              "name": "shippingCountry",
+              "value": "={{ $json.shipping_address ? $json.shipping_address.country_code : \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "eb25ac21-ae49-402e-91cb-5456cc396552",
+              "name": "billingCountry",
+              "value": "={{ $json.billing_address ? $json.billing_address.country_code : \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "72e5fa40-77b3-461d-a026-a651587fb862",
+              "name": "note",
+              "value": "={{ $json.note || \"\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "430b03c7-9f87-4ef4-8110-ca60618805b9",
+      "name": "Order Facts",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "hasOutputParser": true,
+        "text": "=Order {{ $json.order }}: total {{ $json.total }} {{ $json.currency }}. Items: {{ $json.items }}. Ship to {{ $json.shippingCountry }}, bill to {{ $json.billingCountry }}. Note: {{ $json.note }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You check new orders for a small online store. Answer needs_review when: the total is over 500, shipping and billing countries differ, one item has a quantity over 10, or the note asks for a change (address, rush, gift, cancel). Otherwise answer ok. Give one short reason. Use only the order data."
+            }
+          ]
+        }
+      },
+      "id": "1498843e-76fa-4701-856a-16fd22b65210",
+      "name": "Check Order",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "125f8053-14ea-42b2-8a1a-a6552c20dfa8",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        380,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"verdict\": { \"type\": \"string\", \"enum\": [\"ok\", \"needs_review\"] },\n    \"reason\": { \"type\": \"string\", \"description\": \"One short sentence\" }\n  },\n  \"required\": [\"verdict\", \"reason\"]\n}"
+      },
+      "id": "7a3d4e55-ae75-4c3d-ac8b-f5b82f607935",
+      "name": "Verdict Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        540,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f0439bf2-8262-4eeb-8079-d6e374698e16",
+              "leftValue": "={{ $json.output.verdict }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "needs_review"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "78e20581-1713-4230-bb16-2fedb19acc04",
+      "name": "Needs Review?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        780,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#orders",
+          "mode": "name"
+        },
+        "text": "=Order {{ $('Order Facts').item.json.order }} needs a look: {{ $json.output.reason }} (total {{ $('Order Facts').item.json.total }} {{ $('Order Facts').item.json.currency }})",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "a8628777-8c78-4768-a46a-d6ed3f8797e5",
+      "name": "Alert Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "62f2a4ea-c583-4ea5-94fe-d9a328ae9de9",
+              "name": "Order",
+              "value": "={{ $('Order Facts').item.json.order }}",
+              "type": "string"
+            },
+            {
+              "id": "67551ec9-1386-4441-a31f-d4ecabc7efbe",
+              "name": "Total",
+              "value": "={{ $('Order Facts').item.json.total }}",
+              "type": "string"
+            },
+            {
+              "id": "c28c2857-1833-4914-bb58-f71542fb16cc",
+              "name": "Verdict",
+              "value": "={{ $('Check Order').item.json.output.verdict }}",
+              "type": "string"
+            },
+            {
+              "id": "cf07742b-ba3a-4deb-8afb-11700fbd0753",
+              "name": "Reason",
+              "value": "={{ $('Check Order').item.json.output.reason }}",
+              "type": "string"
+            },
+            {
+              "id": "938eb41e-6f36-4704-b8ae-38f5ff7d400e",
+              "name": "Checked At",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5a5df714-dcbc-40f7-9604-f9ef3f487d6b",
+      "name": "Log Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1000,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Order"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c66048bc-16ba-4aa6-9960-66eb4ac4a061",
+      "name": "Log Order",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1220,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "New Order": {
+      "main": [
+        [
+          {
+            "node": "Order Facts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Facts": {
+      "main": [
+        [
+          {
+            "node": "Check Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Check Order",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verdict Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Check Order",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Order": {
+      "main": [
+        [
+          {
+            "node": "Needs Review?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Review?": {
+      "main": [
+        [
+          {
+            "node": "Alert Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Team": {
+      "main": [
+        [
+          {
+            "node": "Log Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Fields": {
+      "main": [
+        [
+          {
+            "node": "Log Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

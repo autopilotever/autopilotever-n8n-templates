@@ -1,0 +1,278 @@
+{
+  "name": "Langflow Flow Caller: send a question to a Langflow flow and return the answer",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Langflow Flow Caller (n8n calls a Langflow flow)\n\n**Setup (about 10 minutes)**\n1. In Langflow, create an API key and copy your flow ID (or flow name).\n2. In n8n add a **Header Auth** credential: Name = `x-api-key`, Value = your Langflow API key. Pick it in **Run Langflow Flow**.\n3. **Langflow Settings**: set your Langflow server URL (default port 7860) and flow ID.\n4. Publish and POST `{\"question\": \"...\", \"session_id\": \"optional\"}` to the production URL of **Question In**.\n\n**How it works:** Run Langflow Flow calls `POST /api/v1/run/<flow id>?stream=false` with input_value, input_type chat and output_type chat. Pick Answer reads `outputs[0].outputs[0].results.message.text`. If Langflow is down or the flow has no chat output, the caller gets a 502 with a short error instead of a timeout.\n\nYour Langflow server must be reachable from n8n (same network, or a public URL with the API key).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 540,
+        "color": 7
+      },
+      "id": "030dc507-86e1-4cea-a3fc-21a9e272e8ec",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "langflow-ask",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "d2ff1ab7-ff03-44ab-a2b7-7e3ed229d402",
+      "name": "Question In",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "a2a013db-a687-43df-9693-2afc3c961efe"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "df0a0389-5ead-49e6-9aea-a70d27844829",
+              "name": "langflowUrl",
+              "value": "http://localhost:7860",
+              "type": "string"
+            },
+            {
+              "id": "f1ceeed5-2aa6-4586-977f-4d9b4c264249",
+              "name": "flowId",
+              "value": "your-flow-id",
+              "type": "string"
+            },
+            {
+              "id": "57d54952-ad77-44c0-962c-ae2b7d53d4d4",
+              "name": "question",
+              "value": "={{ $json.body.question }}",
+              "type": "string"
+            },
+            {
+              "id": "53b44574-77ff-4acf-b34b-7905578b39d6",
+              "name": "sessionId",
+              "value": "={{ $json.body.session_id || $execution.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "17344972-5eb7-4fae-8070-6c1420be269f",
+      "name": "Langflow Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.langflowUrl }}/api/v1/run/{{ $json.flowId }}?stream=false",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ input_value: $json.question, input_type: \"chat\", output_type: \"chat\", session_id: $json.sessionId }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "d6f9fd1e-7ce0-41f2-b852-04464dfcbd2f",
+      "name": "Run Langflow Flow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f9be7d9e-8aaa-4509-a608-0e16a5e66c03",
+              "name": "answer",
+              "value": "={{ $json.outputs?.[0]?.outputs?.[0]?.results?.message?.text || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "33bdc62f-b97d-4ba9-b6c9-1f4c7515a56f",
+              "name": "sessionId",
+              "value": "={{ $json.session_id || $(\"Langflow Settings\").first().json.sessionId }}",
+              "type": "string"
+            },
+            {
+              "id": "62bbc0fb-6778-4438-a0cd-4981f69858bf",
+              "name": "error",
+              "value": "={{ $json.error?.message || \"\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0c439f87-70f8-44b2-9f1e-a2056daf9782",
+      "name": "Pick Answer",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "658bcc3a-9152-4b70-8bc2-62c1ae04a158",
+              "leftValue": "={{ $json.answer }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "0f09b804-d27a-4877-b3bb-490fa3563958",
+      "name": "Got an Answer?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ answer: $json.answer, session_id: $json.sessionId }) }}",
+        "options": {}
+      },
+      "id": "f717dc42-f93e-4869-9d49-2e1a59cb022b",
+      "name": "Send Answer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: \"Langflow did not return a chat answer\", detail: $json.error }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "3fd2bcbd-e439-4597-9c9f-53d0e067ba78",
+      "name": "Send Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Question In": {
+      "main": [
+        [
+          {
+            "node": "Langflow Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Langflow Settings": {
+      "main": [
+        [
+          {
+            "node": "Run Langflow Flow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Langflow Flow": {
+      "main": [
+        [
+          {
+            "node": "Pick Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Answer": {
+      "main": [
+        [
+          {
+            "node": "Got an Answer?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Got an Answer?": {
+      "main": [
+        [
+          {
+            "node": "Send Answer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,238 @@
+{
+  "name": "Wait node: approval link with a 24 hour limit",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Wait for an approval click, continue by itself after 24 hours\n\n**Setup (about 10 minutes)**\n1. Publish the workflow. Send a POST with JSON (for example {\"request\": \"Refund 120 USD\"}) to the production URL of Approval Request.\n2. Build Approval Links creates two links from $execution.resumeUrl (it already ends with ?signature=..., so the decision is added with &). Add your own Slack, Gmail or Telegram node right after it and send the two links to the approver (the node must run BEFORE the Wait node, the URL is new for every execution).\n3. Self-hosted: set N8N_WEBHOOK_URL to your public address, or the links point to localhost.\n\n**How it works:** Wait For Decision (On Webhook Call, HTTP Method GET) stores the execution as waiting. A click on a link resumes it, and the link's ?decision= value arrives in $json.query. Limit Wait Time = 24 hours: with no click, the workflow resumes with its original data and goes to the false branch.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 580,
+        "width": 540,
+        "color": 7
+      },
+      "id": "f92bbf14-89af-4a89-b846-776724293906",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "approval-request",
+        "options": {}
+      },
+      "id": "1d88547d-8800-4635-8a31-42d39a31a593",
+      "name": "Approval Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "fec88df1-6931-458e-b156-974a02f01f0d"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d0870a02-dff0-4325-b94a-e2790441840a",
+              "name": "request",
+              "value": "={{ $json.body.request }}",
+              "type": "string"
+            },
+            {
+              "id": "cec343ca-426f-4698-9e41-669c1ce7440d",
+              "name": "approveUrl",
+              "value": "={{ $execution.resumeUrl }}&decision=approve",
+              "type": "string"
+            },
+            {
+              "id": "958d9468-da6d-4167-a3ca-38ca3abdb046",
+              "name": "declineUrl",
+              "value": "={{ $execution.resumeUrl }}&decision=decline",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4aeb89ea-0b26-498d-9e6d-c97da45bba24",
+      "name": "Build Approval Links",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "GET",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 24,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "id": "404b1076-c435-4be5-a1ad-47bd97775349",
+      "name": "Wait For Decision",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "webhookId": "e5ad374c-9eb9-4e2f-a98f-e72fd3de09c3"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "6210a41b-7f7a-4c50-afef-dfb929cf5d76",
+              "leftValue": "={{ $json.query?.decision }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "approve"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        },
+        "looseTypeValidation": true
+      },
+      "id": "3f5cc1e5-3686-429e-8d8f-7568c046e28a",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6d7ce6cd-6686-484f-a455-85a164cf9bc1",
+              "name": "decision",
+              "value": "approved",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "aa241a6b-70fa-4e32-be7d-bfd2a988cb9d",
+      "name": "Approved",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        960,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d618de61-27f0-479a-95bb-a3dc5f582436",
+              "name": "decision",
+              "value": "={{ $json.query?.decision === 'decline' ? 'declined' : 'no answer in 24 hours' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "8a1e40d2-d9cd-4a66-ab74-489d57e38702",
+      "name": "Declined Or Timed Out",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        960,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Approval Request": {
+      "main": [
+        [
+          {
+            "node": "Build Approval Links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Approval Links": {
+      "main": [
+        [
+          {
+            "node": "Wait For Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait For Decision": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Declined Or Timed Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,194 @@
+{
+  "name": "Notion task done: email the client once",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Task marked Done: email the client (once)\n\n**Setup**\n1. Task database properties: **Name** (title), **Status** (status or select with a \"Done\" option), **Client Email** (email) and **Client Notified** (checkbox). Keep these names or update the expressions.\n2. Give your Notion connection access to the database.\n3. Add your **Notion API** credential to the trigger and to **Mark Client Notified**, and pick the same database in both.\n4. Add your Gmail credential.\n5. Publish. The trigger checks Notion every minute.\n\nWhy the checkbox: the trigger fires on every edit. Without it, each later edit of a Done task (a comment, a date) would email the client again.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 480,
+        "color": 7
+      },
+      "id": "685e3342-f603-4cfe-b55e-99259d957e9a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "event": "pagedUpdatedInDatabase",
+        "dataSourceId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "simple": true
+      },
+      "id": "c98b91fb-b05b-4e34-b947-08ad126a0321",
+      "name": "Task Updated in Notion",
+      "type": "n8n-nodes-base.notionTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6ca66e8e-2fca-4ee6-bfee-d4c3fd740f36",
+              "leftValue": "={{ $json.Status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "Done"
+            },
+            {
+              "id": "fb7e9122-1bde-438b-ae3d-be294aaf5741",
+              "leftValue": "={{ $json['Client Notified'] }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "fb9253a7-62c1-41a2-b20c-1a80054034ec",
+              "leftValue": "={{ $json['Client Email'] }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "6c4bcc51-f20a-429d-8056-d17fea64c2c0",
+      "name": "Done and Not Notified?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json['Client Email'] }}",
+        "subject": "=Done: {{ $json.Name }}",
+        "emailType": "text",
+        "message": "=Hi,\n\nQuick update: \"{{ $json.Name }}\" is now complete.\n\nReply to this email if you have any questions.\n\nThanks",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f73ffecc-0484-4535-9657-1a507429df65",
+      "name": "Email the Client",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        0
+      ],
+      "webhookId": "06e117b5-5081-4eb9-b826-ee7d17a88154"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "update",
+        "pageId": {
+          "__rl": true,
+          "value": "={{ $('Task Updated in Notion').item.json.id }}",
+          "mode": "id"
+        },
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Client Notified|checkbox",
+              "checkboxValue": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f4331783-eaac-4fb5-b24a-9448c9013e5e",
+      "name": "Mark Client Notified",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        680,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Task Updated in Notion": {
+      "main": [
+        [
+          {
+            "node": "Done and Not Notified?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Done and Not Notified?": {
+      "main": [
+        [
+          {
+            "node": "Email the Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email the Client": {
+      "main": [
+        [
+          {
+            "node": "Mark Client Notified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

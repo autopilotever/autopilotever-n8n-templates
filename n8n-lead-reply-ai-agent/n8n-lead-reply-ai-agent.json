@@ -1,0 +1,329 @@
+{
+  "name": "AI lead reply agent with Slack approval before every email",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI lead reply agent (human approves every email)\n\n**Setup (about 20 minutes)**\n1. **New Lead Form**: publish and use the form URL, or swap it for your own webhook with the same fields.\n2. **OpenAI Chat Model**: add your credential (any chat model with tool calling works).\n3. **Services and Prices**: Google Sheets credential, pick a sheet with columns **Service, Starting Price, Notes**.\n4. **Send Reply** (Gmail): add your credential. The agent fills To, Subject and Message.\n5. **Slack Approval** gates Send Reply: the agent can only send after someone clicks Approve in Slack. Slack credential and channel (default `#leads`).\n6. **Log Lead**: sheet with columns **Date, Name, Email, Company, Message, Agent Summary**.\n\nEdit the rules in the agent system message. Keep the human approval step until you trust the replies.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 520,
+        "width": 560,
+        "color": 7
+      },
+      "id": "8c4ed169-fd86-4a1d-a7a5-c537d8b8938a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -600
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Get a quote",
+        "formDescription": "Tell us what you need. We usually reply the same day.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Your name",
+              "fieldName": "name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company",
+              "fieldName": "company",
+              "fieldType": "text",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "What do you need help with?",
+              "fieldName": "message",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "81607e44-7b25-4e1f-bd1f-c829a0c47acd",
+      "name": "New Lead Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "5c21eea8-cee4-4c47-9382-b4d1c543f12c"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=New lead\nName: {{ $json.name }}\nEmail: {{ $json.email }}\nCompany: {{ $json.company || \"not given\" }}\n\nMessage:\n{{ ($json.message || \"\").slice(0, 3000) }}",
+        "options": {
+          "systemMessage": "You answer new sales leads for a small service business.\n\n1. Read the lead. Use the Services and Prices tool to find the service that fits and its starting price. Only quote prices that are in the sheet. If nothing fits, say a person will follow up.\n2. Write a short, friendly reply (under 150 words): thank them, answer what they asked, give the starting price if the sheet has it, and suggest one next step (a 15 minute call).\n3. Send it with the Send Reply tool to the email address of the lead. A person on the team approves every email in Slack before it goes out.\n\nNever invent prices, dates, discounts or promises. Never ask for payment details. If the lead looks like spam, do not send anything and answer \"spam\".\n\nYour final answer is one line for the team: who the lead is, what they want, and what you sent.",
+          "maxIterations": 6
+        }
+      },
+      "id": "74f08dc8-be2d-4813-a6b7-7772ee229cd1",
+      "name": "Lead Reply Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        300,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "1b4f2f9a-cd1b-4b1d-89ad-fff38d01178c",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        120,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('New Lead Form').item.json.email }}",
+        "contextWindowLength": 10
+      },
+      "id": "4b5a394d-e2ab-48d8-9f61-1b882e2b7ef0",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        280,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Read the list of services with their starting prices and notes.",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "02527a37-e0a5-4242-b054-6cd46c6e0582",
+      "name": "Services and Prices",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#leads",
+          "mode": "name"
+        },
+        "message": "=The lead agent wants to send this email:\n\n{{ $tool.parameters }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "id": "79f9a37a-33e0-4fec-91e4-81594863474f",
+      "name": "Slack Approval",
+      "type": "n8n-nodes-base.slackHitlTool",
+      "typeVersion": 2.7,
+      "position": [
+        620,
+        360
+      ],
+      "webhookId": "9a2cfe56-6498-44b8-8b36-0713b29adfb5"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Send the reply email to the lead.",
+        "sendTo": "={{ $fromAI('to', 'Email address of the lead', 'string') }}",
+        "subject": "={{ $fromAI('subject', 'Short subject line for the reply', 'string') }}",
+        "emailType": "text",
+        "message": "={{ $fromAI('message', 'The reply text, plain text, under 150 words', 'string') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "28ffc90b-5fdb-41a2-ae0d-534c38948da6",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        620,
+        560
+      ],
+      "webhookId": "83b65445-23db-435e-8e96-e7c745ac5315"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+            "Name": "={{ $('New Lead Form').item.json.name }}",
+            "Email": "={{ $('New Lead Form').item.json.email }}",
+            "Company": "={{ $('New Lead Form').item.json.company || \"\" }}",
+            "Message": "={{ $('New Lead Form').item.json.message }}",
+            "Agent Summary": "={{ $json.output }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "18327090-94c7-442f-8fdd-218ce9a86488",
+      "name": "Log Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        700,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead Form": {
+      "main": [
+        [
+          {
+            "node": "Lead Reply Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Reply Agent": {
+      "main": [
+        [
+          {
+            "node": "Log Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Lead Reply Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Lead Reply Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Services and Prices": {
+      "ai_tool": [
+        [
+          {
+            "node": "Lead Reply Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Approval": {
+      "ai_tool": [
+        [
+          {
+            "node": "Lead Reply Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reply": {
+      "ai_tool": [
+        [
+          {
+            "node": "Slack Approval",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

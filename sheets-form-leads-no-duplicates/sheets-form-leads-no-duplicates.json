@@ -1,0 +1,185 @@
+{
+  "name": "Website form leads to Google Sheets without duplicates",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Website form leads to Google Sheets (no duplicates)\n\n**Setup**\n1. Sheet headers in row 1: **Email, Name, Phone, Message, Source, Last Contact**.\n2. **Form Webhook**: publish the workflow and send your form to the Production URL (POST, JSON or form fields named email, name, phone, message).\n3. **Clean Lead** lowercases the email and adds the date.\n4. **Save Lead**: add your Google Sheets credential, pick the spreadsheet and sheet. Rows are matched on **Email**, so a person who fills the form twice updates their row instead of adding a new one.\n5. **Alert Sales**: Slack credential and channel (default `#sales`).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 380,
+        "width": 480,
+        "color": 7
+      },
+      "id": "49d80df1-fee6-4ba1-bc78-9ac5e7c6d5c2",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "website-lead",
+        "options": {}
+      },
+      "id": "0ff04742-c054-4383-8b3c-85dcfda9cab7",
+      "name": "Form Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "ff66b952-0156-483e-8ae5-78031c4ef08a"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d30fb625-70b9-49d4-a6e6-87678b645f55",
+              "name": "Email",
+              "value": "={{ ($json.body.email || \"\").trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "b0098b21-5590-4edb-8e14-26c894d701b4",
+              "name": "Name",
+              "value": "={{ $json.body.name || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "cdc75ca5-2b4c-4fe3-b0ab-5388ab076cae",
+              "name": "Phone",
+              "value": "={{ $json.body.phone || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "26059978-328d-49f5-a834-a53c9cae294c",
+              "name": "Message",
+              "value": "={{ $json.body.message || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "059aaf62-abf1-472b-aaa3-fa9a0072fd78",
+              "name": "Source",
+              "value": "Website form",
+              "type": "string"
+            },
+            {
+              "id": "a2e4162c-c636-4833-b2ab-e33640d756c0",
+              "name": "Last Contact",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ba19c7d0-9837-4ae1-a1ec-8f7c49f303bd",
+      "name": "Clean Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c53df644-3d44-46cb-8e9c-974196d724f6",
+      "name": "Save Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "=New website lead: {{ $json.Name }} ({{ $json.Email }})\n{{ $json.Message }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "7474f19a-179a-4a36-8c84-881fb1438792",
+      "name": "Alert Sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        460,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Form Webhook": {
+      "main": [
+        [
+          {
+            "node": "Clean Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Lead": {
+      "main": [
+        [
+          {
+            "node": "Save Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Alert Sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

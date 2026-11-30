@@ -1,0 +1,327 @@
+{
+  "name": "n8n Merge node: every mode side by side",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## n8n Merge node: every mode on the same data\n\nCustomers (3) goes into Input 1, Orders (4) into Input 2 of every Merge node. Click Execute workflow and open each Merge node to compare the output.\n\n- Append: all 7 items, one input after the other\n- Combine > Matching Fields (customerId): Keep Matches, Enrich Input 1, Keep Everything, Keep Non-Matches\n- Combine > Position: pairs item 1 with item 1, and so on\n- Combine > All Possible Combinations: every pair (cross join)\n- SQL Query: input1 LEFT JOIN input2\n- Choose Branch: waits for both, outputs Input 2\n\nNo credentials needed. Replace the two Code nodes with your own sources.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 520,
+        "color": 7
+      },
+      "id": "f0feecdb-9b98-4e97-adac-c6e4bee013f4",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "371141a0-8406-4d89-8120-9e5188a7041e",
+      "name": "Run Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 3 sample customers. C3 has no orders.\nreturn [\n  { json: { customerId: 'C1', name: 'Ana' } },\n  { json: { customerId: 'C2', name: 'Ben' } },\n  { json: { customerId: 'C3', name: 'Cleo' } },\n];"
+      },
+      "id": "4f6766f6-4f5a-4588-908d-92d7d06acff8",
+      "name": "Customers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 4 sample orders. C1 has two, order 1004 belongs to an unknown customer (C9).\nreturn [\n  { json: { orderId: 1001, customerId: 'C1', amount: 40 } },\n  { json: { orderId: 1002, customerId: 'C1', amount: 15 } },\n  { json: { orderId: 1003, customerId: 'C2', amount: 99 } },\n  { json: { orderId: 1004, customerId: 'C9', amount: 20 } },\n];"
+      },
+      "id": "4bdcc06e-4c92-4235-af68-66cb6229c00e",
+      "name": "Orders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "append"
+      },
+      "id": "5a2e6400-5992-451e-a051-11ea231238b3",
+      "name": "Append",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByFields",
+        "fieldsToMatchString": "customerId",
+        "joinMode": "keepMatches",
+        "options": {}
+      },
+      "id": "49aef228-dec6-4a7a-b926-9b9a1f11cb13",
+      "name": "Keep Matches",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByFields",
+        "fieldsToMatchString": "customerId",
+        "joinMode": "enrichInput1",
+        "options": {}
+      },
+      "id": "12d36f87-e1da-403e-a7e9-08d5a84bb869",
+      "name": "Enrich Input 1",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByFields",
+        "fieldsToMatchString": "customerId",
+        "joinMode": "keepEverything",
+        "options": {}
+      },
+      "id": "22c59213-3a15-48e6-b52b-ed7e05613564",
+      "name": "Keep Everything",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByFields",
+        "fieldsToMatchString": "customerId",
+        "joinMode": "keepNonMatches",
+        "options": {}
+      },
+      "id": "23e0427a-0d5e-4a0c-856c-855ab3093d66",
+      "name": "Keep Non-Matches",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "095f55a0-ca31-46e0-aa9c-8b74b9ef3325",
+      "name": "Position",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineAll",
+        "options": {}
+      },
+      "id": "dd446efb-db76-4ebd-95c2-24987e7c27b3",
+      "name": "All Combinations",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combineBySql",
+        "query": "SELECT input1.customerId, input1.name, input2.orderId, input2.amount FROM input1 LEFT JOIN input2 ON input1.customerId = input2.customerId",
+        "options": {}
+      },
+      "id": "8b963522-a239-44e9-a7e5-355c5ce3a4d4",
+      "name": "SQL Query",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "useDataOfInput": 2
+      },
+      "id": "d2878824-b33a-46f2-830f-524bf9cbf315",
+      "name": "Choose Branch",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        1280
+      ]
+    }
+  ],
+  "connections": {
+    "Run Workflow": {
+      "main": [
+        [
+          {
+            "node": "Customers",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customers": {
+      "main": [
+        [
+          {
+            "node": "Append",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Keep Matches",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Enrich Input 1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Keep Everything",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Keep Non-Matches",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Position",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "All Combinations",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "SQL Query",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Choose Branch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Orders": {
+      "main": [
+        [
+          {
+            "node": "Append",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Keep Matches",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Enrich Input 1",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Keep Everything",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Keep Non-Matches",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Position",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "All Combinations",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "SQL Query",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Choose Branch",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

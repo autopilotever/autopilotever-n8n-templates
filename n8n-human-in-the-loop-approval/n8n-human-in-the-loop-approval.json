@@ -1,0 +1,317 @@
+{
+  "name": "Human in the loop: AI drafts a reply, a person approves it in Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI draft + human approval (Slack Send and Wait)\n\n**Setup (about 10 minutes)**\n1. **New Lead**: POST JSON with `name`, `email`, `message` to the webhook URL (your form tool or site).\n2. **OpenAI Chat Model**: add your credential.\n3. **Ask for Approval**: Slack credential and channel (default `#leads`). Operation Send and Wait for Response, Approve and Disapprove buttons, Limit Wait Time 2 hours.\n4. **Send Reply**: Gmail credential.\n\n**Three outcomes** (Decision): Approved sends the draft, Declined stops, no answer within 2 hours goes to **Timed Out** and reminds the channel. On a timeout the node has no `data.approved` field, so the Switch falls through to its fallback output.\nWaits longer than 65 seconds are saved to the database, so a restart does not lose them.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 520,
+        "color": 7
+      },
+      "id": "06dac669-d002-4710-9054-740d501427af",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "b96aa8cb-d360-45b8-a99d-13500ca6810f",
+      "name": "New Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "4c483a8a-6627-4932-98a7-5f94dd6ae760"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Lead name: {{ $('New Lead').item.json.body.name }}\nLead message:\n{{ ($('New Lead').item.json.body.message || \"\").slice(0, 2000) }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You write the first reply to a new lead for a small service business. Plain text, under 120 words, friendly, answer what they asked, suggest one next step (a short call). Never invent prices, dates or promises. Do not add a subject line."
+            }
+          ]
+        }
+      },
+      "id": "e1694edb-4631-457a-821a-8af6b1e339c3",
+      "name": "Draft Reply",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "44adb93c-ed26-41f9-8f0b-fdf96e01b87d",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#leads",
+          "mode": "name"
+        },
+        "message": "=New lead from {{ $('New Lead').item.json.body.name }} ({{ $('New Lead').item.json.body.email }}). Proposed reply:\n\n{{ $json.text }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 2,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "id": "50254d25-1394-4dde-9b86-3609de48b8e2",
+      "name": "Ask for Approval",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        520,
+        100
+      ],
+      "webhookId": "97bef7d6-e338-494e-bfdc-f35c3679bd15"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b7e155b5-1e45-4aea-b3a0-1a6cfec226cb",
+                    "leftValue": "={{ $json.data?.approved === true }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Approved"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8fa1d9ac-2aab-4590-864d-7ef97cc5f13a",
+                    "leftValue": "={{ $json.data?.approved === false }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Declined"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Timed Out"
+        }
+      },
+      "id": "020a1a52-a9bd-4e3d-a6cb-ca98fb940e60",
+      "name": "Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        760,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('New Lead').item.json.body.email }}",
+        "subject": "Thanks for reaching out",
+        "emailType": "text",
+        "message": "={{ $('Draft Reply').item.json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "46712e05-a512-4bee-9376-f4016c71b299",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1020,
+        -40
+      ],
+      "webhookId": "64706316-3995-4f95-aa64-dc7835a07a54"
+    },
+    {
+      "parameters": {},
+      "id": "9aa579dc-28f3-42d2-a0a9-be19ae6fae4c",
+      "name": "Declined, Stop",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#leads",
+          "mode": "name"
+        },
+        "text": "=No decision in 2 hours on the reply to {{ $('New Lead').item.json.body.name }} ({{ $('New Lead').item.json.body.email }}). Please answer this lead by hand.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "7cca0ad5-c4ba-4db1-9e09-095ff3d17e2f",
+      "name": "Remind Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1020,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead": {
+      "main": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Reply": {
+      "main": [
+        [
+          {
+            "node": "Ask for Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask for Approval": {
+      "main": [
+        [
+          {
+            "node": "Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Declined, Stop",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Remind Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

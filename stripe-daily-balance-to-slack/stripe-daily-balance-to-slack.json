@@ -1,0 +1,155 @@
+{
+  "name": "Stripe daily balance to Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily Stripe balance in Slack\n\n**Setup**\n1. **Schedule**: runs every day at 8:00 (n8n instance time zone). Change the hour if you like.\n2. **Stripe**: add your Stripe credential. Operation: Balance > Get.\n3. **Slack**: add your credential and channel (default `#finance`).\n\nShows available and pending balance for the first currency on the account (amounts arrive in cents).\n\nTemplate by AutopilotEver. Connect your own credentials before running. Test with your Stripe test key first.",
+        "height": 360,
+        "width": 460,
+        "color": 7
+      },
+      "id": "29b189dd-505f-41b8-821b-56b396962add",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -140,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "3d692923-f9ba-4bc7-aa52-28a3e76205e5",
+      "name": "Every Morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "balance"
+      },
+      "id": "67882f3b-318c-4e81-8114-6cce38215f63",
+      "name": "Get Stripe Balance",
+      "type": "n8n-nodes-base.stripe",
+      "typeVersion": 1,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1c8d9bd9-fc97-4aca-af02-6a7a1ee2590f",
+              "name": "Available",
+              "value": "={{ (($json.available || [])[0] || {}).amount / 100 }}",
+              "type": "number"
+            },
+            {
+              "id": "66c107a6-9b5e-455c-beff-12b45f7f7037",
+              "name": "Pending",
+              "value": "={{ (($json.pending || [])[0] || {}).amount / 100 }}",
+              "type": "number"
+            },
+            {
+              "id": "6d40135e-fa4a-4146-9948-3222047b2336",
+              "name": "Currency",
+              "value": "={{ ((($json.available || [])[0] || {}).currency || \"\").toUpperCase() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a656b3eb-e4dc-4f5a-b216-51ffe534337b",
+      "name": "Format Balance",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#finance",
+          "mode": "name"
+        },
+        "text": "=Stripe balance today: {{ $json.Available }} {{ $json.Currency }} available, {{ $json.Pending }} {{ $json.Currency }} pending.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "ff37fbf6-d42c-49d1-b8b3-9b5929453f73",
+      "name": "Post to Finance Channel",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every Morning": {
+      "main": [
+        [
+          {
+            "node": "Get Stripe Balance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Stripe Balance": {
+      "main": [
+        [
+          {
+            "node": "Format Balance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Balance": {
+      "main": [
+        [
+          {
+            "node": "Post to Finance Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

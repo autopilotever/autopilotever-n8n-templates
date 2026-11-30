@@ -1,0 +1,752 @@
+{
+  "name": "Contractor lead follow-up: instant text and email, then 3 timed touches that stop on reply",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Contractor lead follow-up sequence\n\n**Setup (about 30 minutes)**\n1. **New Lead Webhook**: Header Auth credential. Your website form or lead source sends `name`, `phone` (E.164, for example +15125550123), `email`, `job`.\n2. **Leads sheet** columns: Lead ID, Received, Name, Phone, Email, Job, Status, Touches. Pick Document and Sheet in every Sheets node.\n3. **Twilio** credential; set your Twilio number in every SMS node (From).\n4. **Gmail** credential for the email touches.\n5. The Reply and STOP handler workflow sets Status to `replied` or `stopped`. Each Check node reads the row again, so the sequence stops as soon as Status is no longer `new`.\n6. Waits of days keep the execution in the n8n database: fine for a few hundred leads. Edit the texts and the 1/2/4 day gaps for your trade.\n\nNot legal advice: check opt-in and texting rules (A2P 10DLC registration for US numbers).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 560,
+        "color": 7
+      },
+      "id": "297bf0fa-aff1-4b9e-aef9-7ff40d59a9a1",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "contractor-lead",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "da483c21-055f-4175-9378-42c199a2b488",
+      "name": "New Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "a799c4af-6057-4d28-b36d-7712fc26ee28"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c3d1e1d1-9d4b-4da6-bdac-ff30f6c51c23",
+              "name": "Lead ID",
+              "value": "={{ $execution.id }}",
+              "type": "string"
+            },
+            {
+              "id": "f0afa280-6716-462b-a673-3394473879d9",
+              "name": "Received",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "bcc3b7fa-fd18-4691-8bba-a8a1f5fa7cae",
+              "name": "Name",
+              "value": "={{ ($json.body.name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "0805f38a-cf22-450e-84da-79d6940331d5",
+              "name": "Phone",
+              "value": "={{ ($json.body.phone || \"\").replace(/[^0-9+]/g, \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "d187c5f2-8d8a-4c3d-b88d-1f36e5d84791",
+              "name": "Email",
+              "value": "={{ ($json.body.email || \"\").trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "c1053022-0e2f-4b97-92a9-3a4ec4be7fe1",
+              "name": "Job",
+              "value": "={{ $json.body.job || \"your project\" }}",
+              "type": "string"
+            },
+            {
+              "id": "04d1afea-93a5-4bea-8a6f-c611a7f9bbdb",
+              "name": "Status",
+              "value": "new",
+              "type": "string"
+            },
+            {
+              "id": "0807ad26-6e38-4369-8b98-1daf313bbf9b",
+              "name": "Touches",
+              "value": "1",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c0e904e8-abc0-4c36-862c-95552f148be1",
+      "name": "Lead Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "d9a29fe2-486e-4352-a18c-73454b412131",
+      "name": "Log Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+15550000000",
+        "to": "={{ $('Lead Fields').item.json.Phone }}",
+        "message": "=Hi {{ $('Lead Fields').item.json.Name }}, thanks for asking about {{ $('Lead Fields').item.json.Job }}. When is a good time for a quick call to set up your free estimate? Reply STOP to opt out.",
+        "options": {}
+      },
+      "id": "034c152d-0a9e-4550-8cc2-88abc4449831",
+      "name": "Instant Text",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Lead Fields').item.json.Email }}",
+        "subject": "=Your {{ $('Lead Fields').item.json.Job }} request",
+        "emailType": "text",
+        "message": "=Hi {{ $('Lead Fields').item.json.Name }},\n\nThanks for reaching out about {{ $('Lead Fields').item.json.Job }}. Reply with two times that work for a short call or a site visit and we will confirm one.\n\n[Your name]\n[Company] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6c08c486-3682-43c8-8875-0ee6a8b25044",
+      "name": "Instant Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "webhookId": "e360c6cd-f76b-42c9-b596-8f1f542f1c95"
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "days"
+      },
+      "id": "f868b037-71da-4999-978f-92e391eb70e1",
+      "name": "Wait 1 Day",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ],
+      "webhookId": "b25bc56a-bc10-4d3d-a00e-6ba131090d2a"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Lead ID",
+              "lookupValue": "={{ $('Lead Fields').item.json[\"Lead ID\"] }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "e5442705-a953-4d80-bc92-403547a5922f",
+      "name": "Check Status 1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1320,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5692bba9-54e2-4f10-9ba9-a9cec2773300",
+              "leftValue": "={{ $json.Status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "new"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "f0ec1594-66c7-46d1-b570-70c250d4bd58",
+      "name": "Still New 1?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+15550000000",
+        "to": "={{ $('Lead Fields').item.json.Phone }}",
+        "message": "=Hi {{ $('Lead Fields').item.json.Name }}, just checking in on your {{ $('Lead Fields').item.json.Job }} estimate. Want us to pencil in a visit this week? Reply STOP to opt out.",
+        "options": {}
+      },
+      "id": "41b5ceff-763d-4be0-b6db-8318c1114c36",
+      "name": "Text Touch 2",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "days"
+      },
+      "id": "e3db31a7-56bb-4af4-8aef-5e8ffb2dfc14",
+      "name": "Wait 2 Days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        360
+      ],
+      "webhookId": "75b53c0f-0ce9-488f-8a60-cdf065103269"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Lead ID",
+              "lookupValue": "={{ $('Lead Fields').item.json[\"Lead ID\"] }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "ec1afc4b-4d29-42cf-a1ce-9dee2d4fe402",
+      "name": "Check Status 2",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        360
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b0200318-c250-4617-99fc-652ca5fe01cb",
+              "leftValue": "={{ $json.Status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "new"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "af48e4ce-7363-4583-81c8-e5ad9671f52e",
+      "name": "Still New 2?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Lead Fields').item.json.Email }}",
+        "subject": "=Still planning your {{ $('Lead Fields').item.json.Job }}?",
+        "emailType": "text",
+        "message": "=Hi {{ $('Lead Fields').item.json.Name }},\n\nWe know projects move at their own pace. If {{ $('Lead Fields').item.json.Job }} is still on your list, reply to this email and we will send a few times for an estimate.\n\n[Your name]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "bd9cd738-19e3-4f5a-af23-c16c615d2b24",
+      "name": "Email Touch 3",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        260
+      ],
+      "webhookId": "404364e2-5c8c-473e-9fe5-4b271194d25f"
+    },
+    {
+      "parameters": {
+        "amount": 4,
+        "unit": "days"
+      },
+      "id": "c01bb8dd-6af7-4da0-8bc0-c1b3482522d5",
+      "name": "Wait 4 Days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        260
+      ],
+      "webhookId": "589cb66e-72a5-4d8d-af25-dae19929a89c"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Lead ID",
+              "lookupValue": "={{ $('Lead Fields').item.json[\"Lead ID\"] }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "b05e0918-959d-432c-9667-d670d84f8f15",
+      "name": "Check Status 3",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        260
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ce60d412-1cc3-4740-a07b-d2a7489d184e",
+              "leftValue": "={{ $json.Status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "new"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "09afeb52-4a9d-4086-9597-ca720e6fd63b",
+      "name": "Still New 3?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1320,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+15550000000",
+        "to": "={{ $('Lead Fields').item.json.Phone }}",
+        "message": "=Hi {{ $('Lead Fields').item.json.Name }}, last note from us about {{ $('Lead Fields').item.json.Job }}. If the timing changes, just reply here and we will pick it up. Reply STOP to opt out.",
+        "options": {}
+      },
+      "id": "90d4bdf0-94ed-4e7f-a929-cd4be0d49651",
+      "name": "Final Text",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Lead ID": "={{ $('Lead Fields').item.json[\"Lead ID\"] }}",
+            "Status": "parked",
+            "Touches": "4"
+          },
+          "matchingColumns": [
+            "Lead ID"
+          ],
+          "schema": [
+            {
+              "id": "Lead ID",
+              "displayName": "Lead ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Touches",
+              "displayName": "Touches",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "98d5bf51-c5a5-40f1-95bc-2c2c3c390414",
+      "name": "Mark Parked",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1760,
+        160
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Lead Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Fields": {
+      "main": [
+        [
+          {
+            "node": "Log Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Lead": {
+      "main": [
+        [
+          {
+            "node": "Instant Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instant Text": {
+      "main": [
+        [
+          {
+            "node": "Instant Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instant Email": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 Day",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 Day": {
+      "main": [
+        [
+          {
+            "node": "Check Status 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Status 1": {
+      "main": [
+        [
+          {
+            "node": "Still New 1?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still New 1?": {
+      "main": [
+        [
+          {
+            "node": "Text Touch 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Touch 2": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 Days": {
+      "main": [
+        [
+          {
+            "node": "Check Status 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Status 2": {
+      "main": [
+        [
+          {
+            "node": "Still New 2?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still New 2?": {
+      "main": [
+        [
+          {
+            "node": "Email Touch 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Touch 3": {
+      "main": [
+        [
+          {
+            "node": "Wait 4 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 4 Days": {
+      "main": [
+        [
+          {
+            "node": "Check Status 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Status 3": {
+      "main": [
+        [
+          {
+            "node": "Still New 3?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still New 3?": {
+      "main": [
+        [
+          {
+            "node": "Final Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Text": {
+      "main": [
+        [
+          {
+            "node": "Mark Parked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

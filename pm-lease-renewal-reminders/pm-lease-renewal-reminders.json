@@ -1,0 +1,232 @@
+{
+  "name": "Property management: lease renewal reminders at 90, 60 and 30 days",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lease renewal reminders\n\n**Setup (about 15 minutes)**\n1. **Daily 8 AM** runs in the workflow timezone (Workflow settings > Timezone, New York here). Publish the workflow or the schedule never fires.\n2. **Get Leases** reads a **Leases** sheet with the columns **Unit, Tenant, Email, Lease End, Last Reminder**. Lease End as `YYYY-MM-DD`.\n3. **Due for Reminder** picks leases that end in 90, 60 or 30 days or less and have not had that reminder yet. Ended leases and blank dates are skipped.\n4. **Send Renewal Reminder** emails the tenant. Edit the text and your renewal terms.\n5. **Mark Reminder Sent** writes 90, 60 or 30 into Last Reminder (matches on Unit).\n\nNotice periods for non-renewal differ by state and lease: this is a courtesy reminder, not a legal notice.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 580,
+        "width": 580,
+        "color": 7
+      },
+      "id": "ae83d913-3674-4994-95a3-e9fb49f5e778",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -660
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "bf22a860-bb32-496e-9afd-24db8e9293b0",
+      "name": "Daily 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "16ed08d0-17da-41d9-8ba3-f237254fd2cd",
+      "name": "Get Leases",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const DAY = 24 * 60 * 60 * 1000;\nconst today = new Date(new Date().toISOString().slice(0, 10));\nconst out = [];\nfor (const { json: r } of $input.all()) {\n  const end = new Date(String(r['Lease End'] || '').slice(0, 10));\n  if (!r.Email || isNaN(end)) continue;\n  const daysLeft = Math.round((end - today) / DAY);\n  if (daysLeft < 0) continue;\n  const stage = daysLeft <= 30 ? 30 : daysLeft <= 60 ? 60 : daysLeft <= 90 ? 90 : null;\n  if (!stage) continue;\n  const last = Number(r['Last Reminder']) || 999;\n  if (last <= stage) continue;\n  out.push({ json: { unit: String(r.Unit), tenant: r.Tenant || 'there', email: r.Email,\n    leaseEnd: String(r['Lease End']).slice(0, 10), daysLeft, stage } });\n}\nreturn out;"
+      },
+      "id": "801ee80c-174c-4c64-adf2-7db9504f7651",
+      "name": "Due for Reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Your lease for unit {{ $json.unit }} ends on {{ $json.leaseEnd }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.tenant }},\n\nA friendly reminder that your lease for unit {{ $json.unit }} ends on {{ $json.leaseEnd }} ({{ $json.daysLeft }} days from today).\n\nIf you would like to renew, just reply to this email and we will send the renewal terms. If you plan to move out, please let us know so we can plan the move-out inspection.\n\n[Your name]\n[Company name] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4a8a752a-1275-4b29-af23-c4ef38639a51",
+      "name": "Send Renewal Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ],
+      "webhookId": "220002fa-35b7-4d3b-acb0-07c9414cb819"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "80e7483e-80a7-4fa1-b37c-7defbf32d753",
+              "name": "Unit",
+              "value": "={{ $('Due for Reminder').item.json.unit }}",
+              "type": "string"
+            },
+            {
+              "id": "d4150881-64a7-4bd9-922c-e75ba9c12532",
+              "name": "Last Reminder",
+              "value": "={{ $('Due for Reminder').item.json.stage }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "86558132-68bc-47c6-ad70-41a34236d254",
+      "name": "Reminder Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Unit"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "203e35c8-61ab-46a7-83af-b5ea77b1d75d",
+      "name": "Mark Reminder Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Daily 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Leases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Leases": {
+      "main": [
+        [
+          {
+            "node": "Due for Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Due for Reminder": {
+      "main": [
+        [
+          {
+            "node": "Send Renewal Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Renewal Reminder": {
+      "main": [
+        [
+          {
+            "node": "Reminder Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminder Row": {
+      "main": [
+        [
+          {
+            "node": "Mark Reminder Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

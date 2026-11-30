@@ -1,0 +1,196 @@
+{
+  "name": "Loop Over Items: process items in batches with a pause",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Loop Over Items: batches with a pause\n\n**What it shows**\n- Loop Over Items sends 3 items at a time out of the **loop** output.\n- Process Batch does the work (swap in your HTTP Request or app node).\n- Pause waits 2 seconds, then goes back into Loop Over Items for the next batch.\n- When every item is through, the **done** output runs once with all processed items.\n\n**Setup:** replace Sample Contacts with your data source and Process Batch with the real action. Raise Batch Size and the pause to stay under the API rate limit of the app you call.\n\nYou often do not need this node: most nodes already run once per item.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 480,
+        "color": 7
+      },
+      "id": "3f30623b-764e-4861-a18b-228b70dfaced",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -240
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "19fc3270-2235-4f13-a34c-f712a7de9234",
+      "name": "Run Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 10 sample contacts. Replace this node with your real source (Sheets, HTTP Request, database).\nreturn Array.from({ length: 10 }, (_, i) => ({ json: { id: i + 1, email: `contact${i + 1}@example.com` } }));"
+      },
+      "id": "a5cf6f64-bf31-4a02-9630-89bca5ef7fc2",
+      "name": "Sample Contacts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 3,
+        "options": {}
+      },
+      "id": "1c61c213-2501-4864-97e5-f780a98d7c53",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e745eec9-9d5c-41c4-9b0e-974b2c01124f",
+              "name": "batch",
+              "value": "={{ $runIndex + 1 }}",
+              "type": "number"
+            },
+            {
+              "id": "4fb430f3-a7e2-4aa1-ba29-5b26b5785439",
+              "name": "processedAt",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "8772bb36-f6cf-4195-9cf7-308fab082359",
+              "name": "lastBatch",
+              "value": "={{ $node['Loop Over Items'].context['noItemsLeft'] }}",
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "2e20a08f-b09c-4e18-8a2a-2f65524ac5aa",
+      "name": "Process Batch",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        700,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "id": "43a41cd9-f1c4-4a9a-9c41-1616050b86e7",
+      "name": "Pause",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        120
+      ],
+      "webhookId": "25d3b7bc-a469-4127-bba9-34b3ad977f11"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Runs once, after the last batch. The done output holds every processed item.\nconst items = $input.all();\nconst batches = [...new Set(items.map(i => i.json.batch))];\nreturn [{ json: { processedItems: items.length, batches: batches.length } }];"
+      },
+      "id": "7b24f419-cd06-47f8-bed4-3442c3a54916",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        -120
+      ]
+    }
+  ],
+  "connections": {
+    "Run Workflow": {
+      "main": [
+        [
+          {
+            "node": "Sample Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Contacts": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Process Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Batch": {
+      "main": [
+        [
+          {
+            "node": "Pause",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

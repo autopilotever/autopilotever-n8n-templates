@@ -1,0 +1,171 @@
+{
+  "name": "Gmail: extract sender email addresses to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Extract sender addresses from Gmail\n\n**Setup (about 10 minutes)**\n1. **Get Emails**: Gmail credential. Change Filters > Search (default `newer_than:90d -category:promotions`). Read Status is set to both read and unread (the default would only return unread mail).\n2. **Extract Address** pulls the email and name from the From header and drops no-reply senders.\n3. **Remove Duplicates** keeps one row per email address.\n4. **Save Contacts**: sheet headers in row 1: **Email, Name, Last Subject**. Matched on Email, so running it again updates rows instead of adding copies.\n\nOnly email people who agreed to hear from you. A list pulled from your inbox is not a mailing list.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 540,
+        "color": 7
+      },
+      "id": "c34e9c14-6f92-4747-857d-eede68ac3c99",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        -560
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "dba06430-b433-4e54-b30c-3a72646f9020",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "returnAll": true,
+        "simple": true,
+        "filters": {
+          "q": "newer_than:90d -category:promotions",
+          "readStatus": "both"
+        }
+      },
+      "id": "016fc247-7a05-4fdf-9f8c-310c96a395b6",
+      "name": "Get Emails",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        100
+      ],
+      "webhookId": "f99c1e9b-1535-4b77-a0f8-35af1599236d"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  const from = item.json.From || '';\n  const m = from.match(/<([^>]+)>/);\n  const email = (m ? m[1] : from).trim().toLowerCase();\n  if (!email.includes('@') || /no-?reply|mailer-daemon/.test(email)) continue;\n  const name = m ? from.slice(0, from.indexOf('<')).replace(/\"/g, '').trim() : '';\n  out.push({ json: { Email: email, Name: name, 'Last Subject': item.json.Subject || '' } });\n}\nreturn out;"
+      },
+      "id": "4a32aff3-d669-4a31-8598-f311b9e2d9ce",
+      "name": "Extract Address",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeDuplicateInputItems",
+        "compare": "selectedFields",
+        "fieldsToCompare": "Email",
+        "options": {}
+      },
+      "id": "5ca7d2e9-7f59-4113-90d5-47a74238c631",
+      "name": "Remove Duplicates",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c7feb4a2-4638-4922-b524-875051c0a4fd",
+      "name": "Save Contacts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Run Manually": {
+      "main": [
+        [
+          {
+            "node": "Get Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Emails": {
+      "main": [
+        [
+          {
+            "node": "Extract Address",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Address": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Save Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

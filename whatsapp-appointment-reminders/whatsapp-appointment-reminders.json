@@ -1,0 +1,143 @@
+{
+  "name": "WhatsApp appointment reminders from Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## WhatsApp appointment reminders (template message)\n\n**Setup**\n1. In WhatsApp Manager, create a **Utility** template, for example `appointment_reminder` with body: \"Hi {{1}}, a reminder of your appointment tomorrow at {{2}}. Reply here if you need to change it.\" Wait until it is approved.\n2. Sheet headers in row 1: **Name, Phone, Date, Time**. Phone in international format without + or spaces (15551234567). Date as yyyy-MM-dd.\n3. **Tomorrow's Appointments**: Google Sheets credential, spreadsheet and sheet.\n4. **Send Reminder**: **WhatsApp API** credential, pick the sender number and the approved template.\n5. **Every Day 5 PM** runs in the n8n time zone.\n\nTemplates are needed because the customer has not messaged you in the last 24 hours. Meta charges per template message.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 520,
+        "color": 7
+      },
+      "id": "b80e40a2-e201-4b8e-819e-00e351cd59d5",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 17
+            }
+          ]
+        }
+      },
+      "id": "aa225be5-8b2b-4888-874a-566c55f94f3a",
+      "name": "Every Day 5 PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Date",
+              "lookupValue": "={{ $now.plus(1, 'day').toFormat('yyyy-MM-dd') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ae0b2d6a-6597-41d8-80e6-9ad01f99f8bc",
+      "name": "Tomorrow's Appointments",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendTemplate",
+        "phoneNumberId": "",
+        "recipientPhoneNumber": "={{ String($json.Phone) }}",
+        "template": "",
+        "components": {
+          "component": [
+            {
+              "type": "body",
+              "bodyParameters": {
+                "parameter": [
+                  {
+                    "type": "text",
+                    "text": "={{ $json.Name }}"
+                  },
+                  {
+                    "type": "text",
+                    "text": "={{ $json.Time }}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "id": "5100f945-eccc-4dc1-969d-82af8758bb35",
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        460,
+        100
+      ],
+      "webhookId": "68ebb6de-4c84-4a70-898b-559c18c03f5b"
+    }
+  ],
+  "connections": {
+    "Every Day 5 PM": {
+      "main": [
+        [
+          {
+            "node": "Tomorrow's Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tomorrow's Appointments": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

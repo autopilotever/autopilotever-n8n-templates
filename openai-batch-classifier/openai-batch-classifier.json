@@ -1,0 +1,295 @@
+{
+  "name": "OpenAI: classify sheet rows in small batches (rate limit safe)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Batch classifier that respects OpenAI rate limits\n\n**Setup (about 10 minutes)**\n1. **Get Rows**: Google Sheets credential. Headers in row 1: **Row ID, Text, Category**.\n2. **Loop Over Items** sends 5 rows at a time. **Wait 2 Seconds** pauses between batches, the fix n8n docs suggest for \"The service is receiving too many requests from you\".\n3. **Classify Text**: OpenAI credential, pick a model. It answers with one word: sales, support, billing or other.\n4. **Save Category** writes the answer back, matched on **Row ID**.\nRaise the batch size or lower the wait once you know your OpenAI rate limits.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 520,
+        "width": 560,
+        "color": 7
+      },
+      "id": "9c738956-5a9a-42f1-89e1-7006cd37e568",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -620
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "994083c6-ffce-4011-aaf1-74210cb3467e",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "0a291004-0725-42b1-833a-e6dbe16bb3e6",
+      "name": "Get Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        200,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 5,
+        "options": {}
+      },
+      "id": "b545edeb-c902-43fb-a7d5-58015a9cd86e",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        400,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "response",
+        "modelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "responses": {
+          "values": [
+            {
+              "type": "text",
+              "role": "system",
+              "content": "Classify the customer message into exactly one word: sales, support, billing or other. Answer with the word only."
+            },
+            {
+              "type": "text",
+              "role": "user",
+              "content": "={{ $json.Text }}"
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {
+          "maxTokens": 20
+        }
+      },
+      "id": "8fc9a7fc-661c-4672-a597-2c3d17a01aef",
+      "name": "Classify Text",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        640,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c3a73a68-cafe-4eb8-a609-c878362e29c1",
+              "name": "Row ID",
+              "value": "={{ $('Loop Over Items').item.json['Row ID'] }}",
+              "type": "string"
+            },
+            {
+              "id": "554e10d4-415f-48db-bf5c-e52d09395e4e",
+              "name": "Category",
+              "value": "={{ ($json.output[0].content[0].text || \"other\").trim().toLowerCase() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4bdaa810-674a-470d-bd3c-e9def02ea11b",
+      "name": "Pick Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        940,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Row ID"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "56283be3-edf2-4bd0-8c8b-bcc1f96bd6ea",
+      "name": "Save Category",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1160,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "id": "df3b55c9-74e8-4ce1-85de-532fff1a4440",
+      "name": "Wait 2 Seconds",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        200
+      ],
+      "webhookId": "8d47366e-109c-4852-9936-d7836a2aca98"
+    },
+    {
+      "parameters": {},
+      "id": "492ac540-a935-4141-bdb7-0561fa795e26",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        640,
+        -20
+      ]
+    }
+  ],
+  "connections": {
+    "Run Manually": {
+      "main": [
+        [
+          {
+            "node": "Get Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Rows": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Text": {
+      "main": [
+        [
+          {
+            "node": "Pick Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Result": {
+      "main": [
+        [
+          {
+            "node": "Save Category",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Category": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 Seconds": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

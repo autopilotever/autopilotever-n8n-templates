@@ -1,0 +1,477 @@
+{
+  "name": "Donor gift: log to Sheets, send a thank-you, alert staff on major gifts",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Donor gift: log, thank you, major gift alert\n\n**Setup (about 20 minutes)**\n1. In your donation tool, add a webhook for successful gifts that POSTs to the production URL of **Gift Received**. Use a hard-to-guess path, and add a secret header check if your tool supports one.\n2. **Map Gift Fields**: every tool names its fields differently. Replace the `body.*` paths with the ones in your tool's webhook payload (send a test gift and look at the input).\n3. **Log Gift**: connect Google Sheets. Columns: Gift Date, Transaction ID, Donor Name, Email, Amount, Campaign.\n4. Connect Gmail in both thank-you nodes and Slack in **Alert Staff**. Edit the wording and your organization name.\n\n**How it works:** Skip Repeat Webhooks drops a transaction ID it has already seen (donation tools retry). Valid Gift? needs an email and an amount above 0. Gifts of $250 or more get a thank-you with the acknowledgment details; check the wording with your accountant (see the IRS page on written acknowledgments). Gifts of $1,000 or more also alert staff for a personal call.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 580,
+        "color": 7
+      },
+      "id": "14c4ba03-8103-4d2e-84cc-21e2b6092063",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "donor-gift-change-this-path",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "d43490f0-43cf-4a19-9a5d-0f14ba95ded8",
+      "name": "Gift Received",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "8d78118b-a460-4e49-93f5-fcbd8c6e116d"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a2981e74-3f12-4cc8-b922-9b445e0fbd76",
+              "name": "transactionId",
+              "value": "={{ $json.body.transaction_id }}",
+              "type": "string"
+            },
+            {
+              "id": "d0ce2cc6-827b-4b6d-a8e5-1784b3f84457",
+              "name": "donorName",
+              "value": "={{ $json.body.donor_name }}",
+              "type": "string"
+            },
+            {
+              "id": "e62cd88f-2cf5-400d-9f85-29ebe73458f9",
+              "name": "email",
+              "value": "={{ $json.body.email }}",
+              "type": "string"
+            },
+            {
+              "id": "6a471ba3-4d22-4c56-aa4e-bea1a4f57932",
+              "name": "amount",
+              "value": "={{ Number($json.body.amount) }}",
+              "type": "number"
+            },
+            {
+              "id": "49758296-2683-4752-bc1d-dad390f99e63",
+              "name": "campaign",
+              "value": "={{ $json.body.campaign || \"General Fund\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f77629b8-8381-4ff2-953d-2eb6a4a8153f",
+              "name": "giftDate",
+              "value": "={{ $json.body.date || $now.toISODate() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e1bd1bea-728f-4761-9554-0789a42d2bda",
+      "name": "Map Gift Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.transactionId }}",
+        "options": {}
+      },
+      "id": "605d878e-b94f-4705-8184-2d9d6711c1c3",
+      "name": "Skip Repeat Webhooks",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c1d1fdfd-febe-4b06-935f-67ac2405f110",
+              "leftValue": "={{ $json.email }}",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              },
+              "rightValue": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+            },
+            {
+              "id": "9b55c375-45c1-41e9-99e2-65a4c86bfc73",
+              "leftValue": "={{ $json.amount }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "64c23484-586f-454c-acc3-8580722e62dd",
+      "name": "Valid Gift?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Gift Date": "={{ $json.giftDate }}",
+            "Transaction ID": "={{ $json.transactionId }}",
+            "Donor Name": "={{ $json.donorName }}",
+            "Email": "={{ $json.email }}",
+            "Amount": "={{ $json.amount }}",
+            "Campaign": "={{ $json.campaign }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Gift Date",
+              "displayName": "Gift Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Transaction ID",
+              "displayName": "Transaction ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Donor Name",
+              "displayName": "Donor Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Campaign",
+              "displayName": "Campaign",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5936853f-7db8-4dba-834f-088443924317",
+      "name": "Log Gift",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "160e50e1-354e-4719-99f7-3da88a857ad0",
+              "leftValue": "={{ $('Valid Gift?').item.json.amount }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": 250
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "d12aaede-0ae4-480c-930c-be1f48ab8807",
+      "name": "Gift $250 or More?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Valid Gift?').item.json.email }}",
+        "subject": "Thank you for your gift (please keep for your records)",
+        "emailType": "text",
+        "message": "=Dear {{ $('Valid Gift?').item.json.donorName }},\n\nThank you for your gift of ${{ $('Valid Gift?').item.json.amount }} to [Your Organization] on {{ $('Valid Gift?').item.json.giftDate }} ({{ $('Valid Gift?').item.json.campaign }}).\n\nNo goods or services were provided in exchange for this contribution.\n\nPlease keep this email for your records.\n\nWith gratitude,\n[Your Name]\n[Your Organization]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "8aace9bf-e953-4846-ad2c-11d4a130a5ed",
+      "name": "Thank You + Acknowledgment",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1380,
+        -220
+      ],
+      "webhookId": "5b1a07f6-1998-41b8-bc1d-fde45e914d89"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Valid Gift?').item.json.email }}",
+        "subject": "Thank you for your gift",
+        "emailType": "text",
+        "message": "=Dear {{ $('Valid Gift?').item.json.donorName }},\n\nThank you for your gift of ${{ $('Valid Gift?').item.json.amount }} to [Your Organization]. It goes straight to {{ $('Valid Gift?').item.json.campaign }}.\n\nWith gratitude,\n[Your Name]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "3f3ca833-b99f-4f6d-884e-4e18f6eed7b5",
+      "name": "Short Thank You",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1380,
+        -40
+      ],
+      "webhookId": "5f0215c7-6ea5-4c14-9302-13157a4ffb81"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7c463dc1-fdc5-453d-b1c3-37b1d4168363",
+              "leftValue": "={{ $('Valid Gift?').item.json.amount }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": 1000
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "b2bd12cc-3768-4004-bf51-e97d685b58f4",
+      "name": "Major Gift?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#donor-relations",
+          "mode": "name"
+        },
+        "text": "=Major gift: ${{ $('Valid Gift?').item.json.amount }} from {{ $('Valid Gift?').item.json.donorName }} ({{ $('Valid Gift?').item.json.campaign }}). Please call to say thank you this week.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "6a73dc64-afbb-471c-9228-9a5c685b3719",
+      "name": "Alert Staff",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1380,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "Gift Received": {
+      "main": [
+        [
+          {
+            "node": "Map Gift Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Gift Fields": {
+      "main": [
+        [
+          {
+            "node": "Skip Repeat Webhooks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Repeat Webhooks": {
+      "main": [
+        [
+          {
+            "node": "Valid Gift?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Gift?": {
+      "main": [
+        [
+          {
+            "node": "Log Gift",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Gift": {
+      "main": [
+        [
+          {
+            "node": "Gift $250 or More?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Major Gift?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gift $250 or More?": {
+      "main": [
+        [
+          {
+            "node": "Thank You + Acknowledgment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Short Thank You",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Major Gift?": {
+      "main": [
+        [
+          {
+            "node": "Alert Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,264 @@
+{
+  "name": "Telegram command bot without AI",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Telegram command bot (no AI)\n\n**Setup**\n1. Create a bot with **@BotFather** (`/newbot`) and copy the token.\n2. Add a **Telegram API** credential to the trigger and all four reply nodes.\n3. Edit the reply texts: hours, contact, menu.\n4. Optional: in @BotFather use `/setcommands` so Telegram shows the menu (start, hours, contact).\n5. Publish the workflow.\n\nAnything that is not a known command gets the help reply. No AI, so no model costs.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 400,
+        "width": 480,
+        "color": 7
+      },
+      "id": "afe6a118-a05e-4ea6-86cf-608aa87fbf85",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "3e46c836-cb24-45b1-9743-d99ababdebec",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "308b0065-aa36-40aa-b54f-68cc396a7241"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b48ee1e7-c8c9-4f82-b1d3-73794fafa27e",
+                    "leftValue": "={{ ($json.message.text || \"\").trim().toLowerCase() }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    },
+                    "rightValue": "/start"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "start"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "47f12f7f-69f6-4aa8-8b7e-4c9caadb5480",
+                    "leftValue": "={{ ($json.message.text || \"\").trim().toLowerCase() }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    },
+                    "rightValue": "/hours"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "hours"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c105795a-170e-4e49-a4b9-eab7569c32ed",
+                    "leftValue": "={{ ($json.message.text || \"\").trim().toLowerCase() }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    },
+                    "rightValue": "/contact"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "contact"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "other"
+        }
+      },
+      "id": "87bdbb93-80d3-434f-8b12-f41afeecc3fa",
+      "name": "Route Command",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=Hi {{ $json.message.from.first_name }}. I can help with:\n/hours: opening hours\n/contact: how to reach us",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a55ca8a8-d55c-4948-a622-4c35f769b8e6",
+      "name": "Welcome",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        -120
+      ],
+      "webhookId": "833e9b2c-d5e6-410b-81e3-93bba851941c"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "We are open Monday to Friday, 9 AM to 6 PM.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a3f9218e-4337-454b-af24-e7d8c9da5424",
+      "name": "Hours",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        40
+      ],
+      "webhookId": "eb83561f-4770-42aa-beec-05f7196e6efa"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "Call us at (your phone) or email (your email). We reply within one business day.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "10d0f088-94d2-4efc-9fa6-8ee3e63d1eed",
+      "name": "Contact",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        200
+      ],
+      "webhookId": "8d1c35ea-b9d1-4c77-9a26-045baa252ef4"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "Sorry, I only know a few commands: /hours and /contact.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "2ac9b95a-4019-434b-bdd7-29f2a74641cf",
+      "name": "Help",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        360
+      ],
+      "webhookId": "8da78136-c797-419a-8e1f-51280af7efd7"
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Route Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Command": {
+      "main": [
+        [
+          {
+            "node": "Welcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hours",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Help",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

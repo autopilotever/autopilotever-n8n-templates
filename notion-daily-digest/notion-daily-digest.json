@@ -1,0 +1,153 @@
+{
+  "name": "Notion daily digest of tasks due today",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily digest: tasks due today\n\n**Setup**\n1. Task database needs a **Due** (date) property. Optional: **Assignee** (person).\n2. Give your Notion connection access to the database.\n3. Add your **Notion API** credential and pick the database under **Data Source**.\n4. Add your Slack credential and channel (default `#team`).\n5. Change the time in the Schedule Trigger (default 8 AM in your n8n timezone).\n\nOne Slack message per day, also on days with nothing due.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 400,
+        "width": 480,
+        "color": 7
+      },
+      "id": "9e02c31a-1e24-4cdc-91a0-6a68d5a6b2da",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "98fd168e-845f-4ec0-90ba-708fefcb3db1",
+      "name": "Every Morning 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "getAll",
+        "dataSourceId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "returnAll": true,
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "key": "Due|date",
+              "condition": "equals",
+              "dateValue": "={{ $today.toISODate() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c68cd02e-5df8-4cd3-991e-1195daf91331",
+      "name": "Get Tasks Due Today",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        220,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// One Slack message from all tasks due today\nconst tasks = $input.all().filter(i => i.json && i.json.name);\nif (!tasks.length) {\n  return [{ json: { text: 'No Notion tasks due today.' } }];\n}\nconst who = a => Array.isArray(a) ? a.filter(x => typeof x === 'string').join(', ') : (a || '');\nconst lines = tasks.map(i => `- <${i.json.url}|${i.json.name}>` + (who(i.json.property_assignee) ? ` (${who(i.json.property_assignee)})` : ''));\nreturn [{ json: { text: `*Tasks due today (${tasks.length})*\\n` + lines.join('\\n') } }];"
+      },
+      "id": "ffb02e01-f095-4739-8661-7c275edf138f",
+      "name": "Build Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#team",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "893cdee4-bd26-4246-a2b9-7451a0572793",
+      "name": "Post Digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every Morning 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Tasks Due Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Tasks Due Today": {
+      "main": [
+        [
+          {
+            "node": "Build Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Digest": {
+      "main": [
+        [
+          {
+            "node": "Post Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

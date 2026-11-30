@@ -1,0 +1,406 @@
+{
+  "name": "Gym: class reminders and no-show follow-up",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Class reminders (evening before) + no-show follow-up\n\n**Setup (about 10 minutes)**\n1. **Google Calendar**: pick the calendar where classes are events and members are guests (many gym systems can sync to Google Calendar; check yours).\n2. **Attendance sheet** columns: Date (yyyy-MM-dd), Name, Email, Class, Attended (Yes/No), Followed Up. Fill Attended from your check-in export or by hand; the workflow cannot know who came.\n3. **Config**: gym name and booking link. **Gmail**: add your credential.\n\nTimes use the workflow time zone (Settings > Timezone).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 440,
+        "width": 520,
+        "color": 7
+      },
+      "id": "f0dcea20-10b9-46c6-bc85-7250ee1f3b17",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 18
+            }
+          ]
+        }
+      },
+      "id": "19a35ff9-8e4f-43e9-9f5b-d3ae9bdc70a4",
+      "name": "Every Evening 6 PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dcb435e6-27fd-459c-9690-7152fc4b4b48",
+              "name": "gymName",
+              "value": "Your Gym",
+              "type": "string"
+            },
+            {
+              "id": "b00d7cbe-7d7e-4c0d-8526-70bcd127a22f",
+              "name": "bookingUrl",
+              "value": "https://yourgym.com/schedule",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "14a4451b-4774-4de6-81cd-4072f98b7fee",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "returnAll": true,
+        "timeMin": "={{ $today.plus({ days: 1 }) }}",
+        "timeMax": "={{ $today.plus({ days: 2 }) }}",
+        "options": {
+          "orderBy": "startTime",
+          "singleEvents": true
+        }
+      },
+      "id": "0ecf4860-5716-45b7-83b8-02ced6399f2e",
+      "name": "Get Tomorrow's Classes",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// One reminder per attendee of tomorrow's classes. Skips the organizer and events without guests.\nconst out = [];\nfor (const item of $input.all()) {\n  const ev = item.json;\n  if (!ev || !ev.attendees) continue;\n  const start = ev.start?.dateTime || ev.start?.date;\n  for (const a of ev.attendees) {\n    if (a.organizer || a.self || a.responseStatus === 'declined' || !a.email) continue;\n    out.push({ json: { email: a.email, name: a.displayName || 'there', className: ev.summary || 'your class',\n      time: DateTime.fromISO(start).toFormat('cccc h:mm a') } });\n  }\n}\nreturn out;"
+      },
+      "id": "369be494-4544-46f1-bbfa-7332888347d8",
+      "name": "One Reminder per Member",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=See you tomorrow: {{ $json.className }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.name }},\n\nQuick reminder: {{ $json.className }} is on {{ $json.time }}. Bring water and a towel.\n\nCan't make it? Please free your spot so someone on the waitlist can join: {{ $('Config').first().json.bookingUrl }}\n\n{{ $('Config').first().json.gymName }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "fce915e6-9be3-4c21-9d1d-ee414aaf9d62",
+      "name": "Send Class Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "webhookId": "0654cedf-4a9e-41df-95f9-36c3ad6cc556"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "id": "a00149ac-3bff-4d55-9e12-d645090ac7d5",
+      "name": "Every Morning 10 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4a2d3827-4fa4-4e42-a808-06686bf77c7c",
+              "name": "gymName",
+              "value": "Your Gym",
+              "type": "string"
+            },
+            {
+              "id": "a13748a7-4e1f-43ad-9e3a-1f81a1865a39",
+              "name": "bookingUrl",
+              "value": "https://yourgym.com/schedule",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fff7eb2a-dca7-4f25-85ac-820afdf04cc6",
+      "name": "Config (No-Show)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "8bedcb9e-f4e8-46f4-8d4c-63f5b2625861",
+      "name": "Read Attendance",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rows from the attendance sheet: Date (yyyy-MM-dd), Name, Email, Class, Attended (Yes/No), Followed Up.\nconst yesterday = $today.minus({ days: 1 }).toISODate();\nreturn $input.all().filter(i => String(i.json.Date) === yesterday\n  && String(i.json.Attended).toLowerCase() === 'no' && !i.json['Followed Up']);"
+      },
+      "id": "21681275-e17c-4717-9ee3-ba1b4edc6050",
+      "name": "Yesterday's No-Shows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.Email }}",
+        "subject": "=We missed you yesterday",
+        "emailType": "text",
+        "message": "=Hi {{ $json.Name }},\n\nWe missed you at {{ $json.Class }} yesterday. No stress, life happens. Want to grab a spot this week?\n{{ $('Config (No-Show)').first().json.bookingUrl }}\n\n{{ $('Config (No-Show)').first().json.gymName }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a8a2d960-9704-4af0-a6b2-483a7ebd12eb",
+      "name": "We Missed You",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        300
+      ],
+      "webhookId": "0d7b0d6b-ffbc-4d63-9144-fb236d1546f5"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $('Yesterday\\'s No-Shows').item.json.row_number }}",
+            "Followed Up": "Yes"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Followed Up",
+              "displayName": "Followed Up",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cce5e219-beda-4fc0-938b-34ba0b3996d3",
+      "name": "Mark Followed Up",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Every Evening 6 PM": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Get Tomorrow's Classes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Tomorrow's Classes": {
+      "main": [
+        [
+          {
+            "node": "One Reminder per Member",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Reminder per Member": {
+      "main": [
+        [
+          {
+            "node": "Send Class Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Morning 10 AM": {
+      "main": [
+        [
+          {
+            "node": "Config (No-Show)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config (No-Show)": {
+      "main": [
+        [
+          {
+            "node": "Read Attendance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Attendance": {
+      "main": [
+        [
+          {
+            "node": "Yesterday's No-Shows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yesterday's No-Shows": {
+      "main": [
+        [
+          {
+            "node": "We Missed You",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "We Missed You": {
+      "main": [
+        [
+          {
+            "node": "Mark Followed Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

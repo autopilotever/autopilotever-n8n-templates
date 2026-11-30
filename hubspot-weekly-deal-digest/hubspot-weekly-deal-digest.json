@@ -1,0 +1,167 @@
+{
+  "name": "HubSpot: weekly open deals digest in Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Weekly open deals digest\n\n**Setup (about 10 minutes)**\n1. **Every Monday 8 AM** uses your n8n timezone.\n2. **Get Open Deals**: HubSpot credential (Service Key). The search skips the stages `closedwon` and `closedlost`, the IDs of the default sales pipeline. Custom pipelines use other stage IDs: change the two filters.\n3. **Group by Stage** adds up the count and the amount per stage.\n4. **Post Digest**: Slack credential and channel (default `#sales`).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 540,
+        "color": 7
+      },
+      "id": "f2f23d70-a95c-4033-86ce-c987e200247d",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "687a8e3c-f51f-4846-b154-df727e5428d0",
+      "name": "Every Monday 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "deal",
+        "operation": "search",
+        "returnAll": true,
+        "filterGroupsUi": {
+          "filterGroupsValues": [
+            {
+              "filtersUi": {
+                "filterValues": [
+                  {
+                    "propertyName": "dealstage|enumeration",
+                    "operator": "NEQ",
+                    "value": "closedwon"
+                  },
+                  {
+                    "propertyName": "dealstage|enumeration",
+                    "operator": "NEQ",
+                    "value": "closedlost"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "properties": [
+            "dealname",
+            "amount",
+            "dealstage"
+          ]
+        }
+      },
+      "id": "25813474-d831-4154-b66e-0a0f8aa260fd",
+      "name": "Get Open Deals",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const stages = {};\nlet total = 0, count = 0;\nfor (const item of $input.all()) {\n  const p = item.json.properties || {};\n  if (!p.dealstage) continue;\n  const amount = Number(p.amount) || 0;\n  stages[p.dealstage] = stages[p.dealstage] || { deals: 0, amount: 0 };\n  stages[p.dealstage].deals += 1;\n  stages[p.dealstage].amount += amount;\n  total += amount; count += 1;\n}\nconst lines = Object.entries(stages).map(([s, v]) => `- ${s}: ${v.deals} deals, $${v.amount.toLocaleString('en-US')}`);\nreturn [{ json: { text: `Open deals this week: ${count}, total $${total.toLocaleString('en-US')}\\n` + (lines.join('\\n') || 'No open deals.') } }];"
+      },
+      "id": "d1de9299-ab41-41cb-befe-5341d9daa5e3",
+      "name": "Group by Stage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "7cca142a-db1b-4374-b963-c79c628e96d3",
+      "name": "Post Digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Open Deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Open Deals": {
+      "main": [
+        [
+          {
+            "node": "Group by Stage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group by Stage": {
+      "main": [
+        [
+          {
+            "node": "Post Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

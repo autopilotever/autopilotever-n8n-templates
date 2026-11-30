@@ -1,0 +1,119 @@
+{
+  "name": "Code node in Python: merge duplicate orders by email",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Code node in Python\n\n**Setup**\nLanguage = Python. Native Python runs on n8n task runners: on self-hosted n8n the Python runner must be available (for example the `n8nio/runners` image). Imports are disabled unless your instance allows them.\n\nOnly `_items` (all-items mode) and `_item` (each-item mode) exist, and fields use bracket access: `item[\"json\"][\"email\"]`.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 340,
+        "width": 480,
+        "color": 7
+      },
+      "id": "d76f2926-1d09-4dfe-8da4-a0dc5b8b9e7d",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a1ec6d15-b94c-42c5-bd32-48e6042bab32",
+      "name": "Run Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"orders\": [\n    { \"name\": \" Ana Lopez \", \"email\": \"ANA@example.com\", \"amount\": 120 },\n    { \"name\": \"Ben Carter\", \"email\": \"ben@example.com\", \"amount\": 45.5 },\n    { \"name\": \"ana lopez\", \"email\": \"ana@example.com \", \"amount\": 80 },\n    { \"name\": \"Cara Diaz\", \"email\": \"cara@example.com\", \"amount\": 310 },\n    { \"name\": \"Dev Patel\", \"email\": \"dev@example.com\", \"amount\": 19.99 },\n    { \"name\": \"Ben Carter\", \"email\": \"ben@example.com\", \"amount\": 60 }\n  ]\n}",
+        "options": {}
+      },
+      "id": "82c7ff1b-8d0b-41b6-95d5-7af576c42acf",
+      "name": "Sample Orders",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        20,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "orders",
+        "options": {}
+      },
+      "id": "47502af8-e662-466b-986f-88030459cb77",
+      "name": "Split Orders",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "# Python (native): _items holds all input items, use bracket access\ntotals = {}\nfor item in _items:\n    email = str(item[\"json\"].get(\"email\", \"\")).strip().lower()\n    amount = float(item[\"json\"].get(\"amount\") or 0)\n    if email not in totals:\n        totals[email] = {\"email\": email, \"orders\": 0, \"total\": 0.0}\n    totals[email][\"orders\"] += 1\n    totals[email][\"total\"] += amount\n\nreturn [{\"json\": t} for t in totals.values()]"
+      },
+      "id": "6fb86038-eb3f-401b-bd37-d68e313e5f6f",
+      "name": "Total per Customer (Python)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run Test": {
+      "main": [
+        [
+          {
+            "node": "Sample Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Orders": {
+      "main": [
+        [
+          {
+            "node": "Split Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Orders": {
+      "main": [
+        [
+          {
+            "node": "Total per Customer (Python)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

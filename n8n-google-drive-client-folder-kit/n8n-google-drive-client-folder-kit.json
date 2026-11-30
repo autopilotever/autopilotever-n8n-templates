@@ -1,0 +1,218 @@
+{
+  "name": "Google Drive: new client form creates a folder, uploads the brief and shares it",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New client folder kit\n\n**Setup (about 15 minutes)**\n1. **New Client Form** asks for client name, contact email and a brief file (field name `brief`).\n2. **Create Client Folder**: Google Drive credential, pick Parent Drive and Parent Folder (for example \"Clients\").\n3. **Upload Brief** stores the uploaded file in the new folder (Input Data Field Name = `brief`).\n4. **Share With Client** gives the contact email Writer access to the folder. Use Reader if they should only view.\n5. **Notify Team** posts the folder link to Slack.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 420,
+        "width": 480,
+        "color": 7
+      },
+      "id": "7f0bef93-1f58-4db4-b3b1-c77df51f6cfc",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "New client",
+        "formDescription": "Creates the client folder in Google Drive",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Client name",
+              "fieldName": "client",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Contact email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Project brief",
+              "fieldName": "brief",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".pdf,.docx"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1d47afc7-b636-4cbe-8ee8-3b7056769f7b",
+      "name": "New Client Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "44c885a3-b668-43ca-be8f-837b79e508fa"
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "={{ $('New Client Form').item.json.client }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "root",
+          "mode": "list",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {}
+      },
+      "id": "99d17c38-e554-418f-ab28-c588b9e140d6",
+      "name": "Create Client Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "brief",
+        "name": "={{ $('New Client Form').item.json.client }} brief",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "={{ $('Create Client Folder').item.json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "3f143cb7-7a11-46ed-b07d-115e2d68c6e2",
+      "name": "Upload Brief",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "operation": "share",
+        "folderNoRootId": {
+          "__rl": true,
+          "value": "={{ $('Create Client Folder').item.json.id }}",
+          "mode": "id"
+        },
+        "permissionsUi": {
+          "permissionsValues": {
+            "role": "writer",
+            "type": "user",
+            "emailAddress": "={{ $('New Client Form').item.json.email }}"
+          }
+        },
+        "options": {
+          "sendNotificationEmail": true
+        }
+      },
+      "id": "4ca986f1-91fb-40fd-b367-916f8d2ca4a1",
+      "name": "Share With Client",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#clients",
+          "mode": "name"
+        },
+        "text": "=New client folder for {{ $('New Client Form').item.json.client }}: https://drive.google.com/drive/folders/{{ $('Create Client Folder').item.json.id }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "6466d4c2-0da8-435b-9037-c1337e567d5e",
+      "name": "Notify Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "New Client Form": {
+      "main": [
+        [
+          {
+            "node": "Create Client Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Client Folder": {
+      "main": [
+        [
+          {
+            "node": "Upload Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Brief": {
+      "main": [
+        [
+          {
+            "node": "Share With Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Share With Client": {
+      "main": [
+        [
+          {
+            "node": "Notify Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

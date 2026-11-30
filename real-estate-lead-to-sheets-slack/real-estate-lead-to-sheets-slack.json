@@ -1,0 +1,192 @@
+{
+  "name": "Real estate lead webhook to Google Sheets and Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Real estate lead to Google Sheets and Slack\n\nThe n8n version of a \"new lead to sheet plus alert\" Zap. One lead = one execution, no task count.\n\n**Setup (about 10 minutes)**\n1. Publish and copy the **production URL** of **New Lead Webhook**. Send your form or lead tool to it (POST with name, email, phone, source, message).\n2. **Clean Lead**: change the field names if your form uses others.\n3. **Log Lead**: sheet headers **Date, Name, Email, Phone, Source, Message**. Matched on **Email**, so a repeat lead updates its row.\n4. **Alert Agent**: add your Slack credential and channel (default `#leads`).\n\nTexting leads has its own consent rules: check them before you add an SMS step.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 500,
+        "color": 7
+      },
+      "id": "97a9b261-6047-416e-8408-df4e64e9ff9b",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "real-estate-lead",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "a8959998-df48-40da-9e34-a17b17024cb9",
+      "name": "New Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "4cf0cf99-63da-44a1-9bb3-7ff6611840dc"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "82c19367-aa91-4489-bde7-9990811a6599",
+              "name": "Date",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            },
+            {
+              "id": "c12c1587-750e-4ae4-b821-6adca6f6c801",
+              "name": "Name",
+              "value": "={{ ($json.body.name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "acb5ad6e-7652-4563-8bb3-6e794adecd61",
+              "name": "Email",
+              "value": "={{ ($json.body.email || \"\").toLowerCase().trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "0a46a048-f584-423f-9560-3a060d6e8d77",
+              "name": "Phone",
+              "value": "={{ $json.body.phone || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "90593bd0-4253-4670-9a82-557be51d5a0b",
+              "name": "Source",
+              "value": "={{ $json.body.source || \"Website form\" }}",
+              "type": "string"
+            },
+            {
+              "id": "74a45a2a-ba4b-4112-90cf-b04b89c9fc5e",
+              "name": "Message",
+              "value": "={{ ($json.body.message || \"\").slice(0, 2000) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "127d592a-51bd-4880-8da1-d6381f24d5b5",
+      "name": "Clean Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "e43c8025-2c75-4847-8342-1b0b5241180d",
+      "name": "Log Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#leads",
+          "mode": "name"
+        },
+        "text": "=New lead: *{{ $('Clean Lead').item.json.Name }}* ({{ $('Clean Lead').item.json.Source }})\nPhone: {{ $('Clean Lead').item.json.Phone }}\nEmail: {{ $('Clean Lead').item.json.Email }}\n{{ $('Clean Lead').item.json.Message }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "5e52b46c-a622-43b9-9616-da10688884a9",
+      "name": "Alert Agent",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Clean Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Lead": {
+      "main": [
+        [
+          {
+            "node": "Log Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Lead": {
+      "main": [
+        [
+          {
+            "node": "Alert Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

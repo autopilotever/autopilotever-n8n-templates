@@ -1,0 +1,166 @@
+{
+  "name": "Respond to Webhook: website form post saved to Sheets, then redirect to a thank-you page",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Form post with a redirect\n\n**Setup (about 10 minutes)**\n1. Point your website form (method POST) at the **Form Post** production URL. No auth here because a browser form cannot send headers: add a hidden field or the IP(s) Allowlist option if you need a check.\n2. **Save Signup** appends the form fields to a Google Sheet (pick Document and Sheet).\n3. **Thank You Redirect** sends the visitor to your thank-you page. Replace the Redirect URL.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 340,
+        "width": 460,
+        "color": 7
+      },
+      "id": "8919ee9d-0d88-4c30-9ce6-d8a7704496d1",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "signup",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "cb6757ae-b2e7-47c1-944a-fcada41fcaee",
+      "name": "Form Post",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "c0d115ad-0b53-46af-8f19-feb8ac4e0abe"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b33a2add-9dae-474a-b353-461b69a6c8ba",
+              "name": "Received",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "16f9595e-46d4-424f-93d2-d9293e2f82d4",
+              "name": "Name",
+              "value": "={{ $json.body.name }}",
+              "type": "string"
+            },
+            {
+              "id": "0cefd1a4-5024-4391-96a6-d26be23608e1",
+              "name": "Email",
+              "value": "={{ $json.body.email }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1576a7ba-8f6b-4d64-ade9-09d280a5bdec",
+      "name": "Signup Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "745da385-96a5-42b3-8c6a-8d3477f28da0",
+      "name": "Save Signup",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "redirect",
+        "redirectURL": "https://example.com/thank-you",
+        "options": {}
+      },
+      "id": "575656c6-3d91-4961-9ffe-d150b197e39f",
+      "name": "Thank You Redirect",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Form Post": {
+      "main": [
+        [
+          {
+            "node": "Signup Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signup Fields": {
+      "main": [
+        [
+          {
+            "node": "Save Signup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Signup": {
+      "main": [
+        [
+          {
+            "node": "Thank You Redirect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

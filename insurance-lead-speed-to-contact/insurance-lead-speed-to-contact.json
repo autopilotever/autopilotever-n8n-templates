@@ -1,0 +1,377 @@
+{
+  "name": "Insurance agency: new quote lead to licensed agent in minutes",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New quote lead: speed to contact\n\n**Setup (about 20 minutes)**\n1. **New Quote Request** is a Webhook (POST) with **Header Auth**. Form fields: `name, email, phone, state, line` (auto, home, renters, business...). Ask for nothing more: no SSN, license or health details.\n2. **Clean Lead**: edit `LICENSED` to the states your agency is licensed in.\n3. **Log Lead**: Google Sheet **Leads** with the columns **Received, Name, Email, Phone, State, Line, Licensed, Status**.\n4. **Alert Licensed Agent** posts to `#new-leads`. A licensed agent calls the lead.\n5. **Auto-Reply** only covers logistics: we got your request, an agent will contact you. It never talks about coverage or prices.\n\nTexts and calls need prior consent. Check your state insurance department rules. Not legal advice.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 620,
+        "width": 600,
+        "color": 7
+      },
+      "id": "1db27672-317f-470a-a070-df458d28854a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -320,
+        -720
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "insurance-quote-lead",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "bd0f63c2-fda3-4a2f-937f-4e9386dfaba3",
+      "name": "New Quote Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "39251579-6dee-4fdb-852c-bf10bc852146"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3260e676-231b-4474-aa77-8baf9bd4e4f1",
+              "name": "name",
+              "value": "={{ ($json.body.name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "e2a91498-2865-4c2f-a3c1-3f08e0de6baa",
+              "name": "firstName",
+              "value": "={{ ($json.body.name || \"\").trim().split(\" \")[0] || \"there\" }}",
+              "type": "string"
+            },
+            {
+              "id": "cb107362-bf17-4050-a54f-1bc62cb82f02",
+              "name": "email",
+              "value": "={{ ($json.body.email || \"\").trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "f78e4daa-89d3-45d0-bc38-871a7be7f528",
+              "name": "phone",
+              "value": "={{ ($json.body.phone || \"\").replace(/[^0-9+]/g, \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "1c7fd447-e149-4987-8816-f5f7ca51986d",
+              "name": "state",
+              "value": "={{ ($json.body.state || \"\").trim().toUpperCase().slice(0, 2) }}",
+              "type": "string"
+            },
+            {
+              "id": "2f931c91-5ae0-4636-a78d-cb0f14cf1ec5",
+              "name": "line",
+              "value": "={{ $json.body.line || \"not given\" }}",
+              "type": "string"
+            },
+            {
+              "id": "754f9dde-921b-4421-a833-d889f7612c7d",
+              "name": "licensed",
+              "value": "={{ [\"TX\", \"FL\", \"GA\"].includes(($json.body.state || \"\").trim().toUpperCase().slice(0, 2)) }}",
+              "type": "boolean"
+            },
+            {
+              "id": "ff020bc4-d591-4d4b-b702-bca8a3bf3a42",
+              "name": "receivedAt",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2007e88c-430c-4760-b02a-5c2876d9201f",
+      "name": "Clean Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "74018239-9b66-451d-8461-a7a272154d51",
+              "name": "Received",
+              "value": "={{ $json.receivedAt }}",
+              "type": "string"
+            },
+            {
+              "id": "d431bb5f-dead-4f2b-bac3-96d7417ed4ec",
+              "name": "Name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "0822d45b-38e0-432a-9455-0551494f5663",
+              "name": "Email",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "4e1d4a66-ddf0-4b73-a4c1-7d2a1fede341",
+              "name": "Phone",
+              "value": "={{ $json.phone }}",
+              "type": "string"
+            },
+            {
+              "id": "35aca4ea-a03c-4d5a-bc52-76e0f4007a9c",
+              "name": "State",
+              "value": "={{ $json.state }}",
+              "type": "string"
+            },
+            {
+              "id": "ddd27bed-42d5-4eee-9003-76a2e7f6f812",
+              "name": "Line",
+              "value": "={{ $json.line }}",
+              "type": "string"
+            },
+            {
+              "id": "cb637bac-831a-44fa-85d2-df07e37fbf0a",
+              "name": "Licensed",
+              "value": "={{ $json.licensed ? \"yes\" : \"no\" }}",
+              "type": "string"
+            },
+            {
+              "id": "7a108413-80c9-482e-bc80-4b61fef94595",
+              "name": "Status",
+              "value": "={{ $json.licensed ? \"new\" : \"out of state\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cd90fbd3-a60d-4f52-abd6-af5b94eed819",
+      "name": "Lead Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "37e9c485-3bff-452f-880e-2e9f5eae55f6",
+      "name": "Log Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "45a1047a-12cf-4c27-80b2-ad77b2703726",
+              "leftValue": "={{ $('Clean Lead').first().json.licensed }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "31e98104-f369-48e1-9d45-1d4215e08386",
+      "name": "Licensed State?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#new-leads",
+          "mode": "name"
+        },
+        "text": "=New {{ $('Clean Lead').first().json.line }} quote request: {{ $('Clean Lead').first().json.name }} ({{ $('Clean Lead').first().json.state }}), {{ $('Clean Lead').first().json.phone }}, {{ $('Clean Lead').first().json.email }}. Please call within the hour.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "48f08f07-919e-44fa-ac37-8c06afe4f4af",
+      "name": "Alert Licensed Agent",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Lead').first().json.email }}",
+        "subject": "We received your quote request",
+        "emailType": "text",
+        "message": "=Hi {{ $('Clean Lead').first().json.firstName }},\n\nThanks for your request. A licensed agent from our office will contact you shortly, usually within one business day.\n\nPlease do not send policy numbers or personal documents by email.\n\n[Agent name]\n[Agency name] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f0d16a30-4ca7-4c7b-a270-4e0e020bcbbe",
+      "name": "Auto-Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        140
+      ],
+      "webhookId": "65b8c8b3-01ae-4f8b-8c1d-6d85c08cf16b"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Lead').first().json.email }}",
+        "subject": "About your quote request",
+        "emailType": "text",
+        "message": "=Hi {{ $('Clean Lead').first().json.firstName }},\n\nThanks for reaching out. Our agency is not licensed in your state yet, so we can't help with this request. Your state insurance department can point you to licensed agents near you.\n\n[Agent name]\n[Agency name]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4254f231-68ac-429a-9021-cb5f6c562157",
+      "name": "Out of State Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        320
+      ],
+      "webhookId": "20c4fc33-c31a-4086-a4fb-ee372b66617c"
+    }
+  ],
+  "connections": {
+    "New Quote Request": {
+      "main": [
+        [
+          {
+            "node": "Clean Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Lead": {
+      "main": [
+        [
+          {
+            "node": "Lead Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Row": {
+      "main": [
+        [
+          {
+            "node": "Log Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Lead": {
+      "main": [
+        [
+          {
+            "node": "Licensed State?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Licensed State?": {
+      "main": [
+        [
+          {
+            "node": "Alert Licensed Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Auto-Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Out of State Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

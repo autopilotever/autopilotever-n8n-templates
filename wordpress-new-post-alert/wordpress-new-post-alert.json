@@ -1,0 +1,114 @@
+{
+  "name": "WordPress: new published post alert (polling)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New published post alert\n\nn8n has no WordPress trigger node, so this checks the site every hour instead.\n\n**Setup (about 5 minutes)**\n1. **Wordpress API** credential (Username, application Password, Wordpress URL).\n2. **Get Posts From Last Hour** asks for posts published after one hour ago. Keep the schedule and the time window the same, or posts are missed or repeated.\n3. **Post to Slack**: Slack credential and channel (default `#content`). Swap it for email, a social post or a Google Sheets row if you like.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 400,
+        "width": 500,
+        "color": 7
+      },
+      "id": "ebf3f263-ff5c-47dd-931a-5fe1b98b3d02",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "d3521dbb-8686-48c3-bb72-80ff516f05e7",
+      "name": "Every Hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "post",
+        "operation": "getAll",
+        "returnAll": true,
+        "options": {
+          "after": "={{ $now.minus({ hours: 1 }).toISO() }}",
+          "status": "publish"
+        }
+      },
+      "id": "7acf160d-54eb-454a-b7c3-bcfb9dfadde8",
+      "name": "Get Posts From Last Hour",
+      "type": "n8n-nodes-base.wordpress",
+      "typeVersion": 1,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#content",
+          "mode": "name"
+        },
+        "text": "=New post is live: *{{ $json.title.rendered }}*\n{{ $json.link }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "0c75e043-b716-4129-83bd-8e1d566ee30b",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        440,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every Hour": {
+      "main": [
+        [
+          {
+            "node": "Get Posts From Last Hour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Posts From Last Hour": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

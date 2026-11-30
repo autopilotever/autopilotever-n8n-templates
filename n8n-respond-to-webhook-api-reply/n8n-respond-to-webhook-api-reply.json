@@ -1,0 +1,200 @@
+{
+  "name": "Respond to Webhook: lead API with a 200 reply and a 400 error reply",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lead API: custom JSON reply\n\n**Setup (about 10 minutes)**\n1. **Lead Webhook**: create a Header Auth credential (for example header `X-API-Key`). Respond is set to \"Using 'Respond to Webhook' Node\", so the caller waits for one of the two replies.\n2. **Valid Email?** checks that `body.email` looks like an email address.\n3. **Build Reply** shapes the answer. Add your own steps (Sheets, CRM) between Build Reply and Reply 200.\n4. **Reply 200** sends JSON with status 200 and an `X-Request-Id` header (the execution ID).\n5. **Reply 400** sends a JSON error with status 400.\n\n**Test**: click Listen for Test Event, then send a POST with JSON `{\"email\": \"sam@example.com\", \"name\": \"Sam\"}` to the test URL. Publish the workflow to use the production URL.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 460,
+        "color": 7
+      },
+      "id": "230e1188-3289-4896-8b9a-63de5f73ae56",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "d7a87be0-0063-421c-9e63-69ef1b62aa7d",
+      "name": "Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "deef38ff-35d4-45f5-82c5-3d04b9c05b87"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4d327c94-60c1-4ae0-916d-fa1f9908bbe1",
+              "leftValue": "={{ $json.body.email }}",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              },
+              "rightValue": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "40798411-0f35-4f20-85a9-7549cec245ee",
+      "name": "Valid Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0ec8488-1153-48b4-bf88-15f3f244b11b",
+              "name": "ok",
+              "value": "true",
+              "type": "boolean"
+            },
+            {
+              "id": "45fc693b-3d51-4880-9a89-da96228775ac",
+              "name": "message",
+              "value": "=Thanks {{ $json.body.name || \"there\" }}, we got your request.",
+              "type": "string"
+            },
+            {
+              "id": "dfccf314-13c1-4c36-802a-b3d827de3603",
+              "name": "requestId",
+              "value": "={{ $execution.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "52425af1-bafe-425e-8f57-ebc1da8c3750",
+      "name": "Build Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "X-Request-Id",
+                "value": "={{ $execution.id }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "6033a094-91d5-4024-bcf2-e6d522530f1c",
+      "name": "Reply 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"error\": \"A valid email is required.\" } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "e685da5d-4ec1-4728-8a77-b323201c6b0a",
+      "name": "Reply 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        440,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Valid Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Email?": {
+      "main": [
+        [
+          {
+            "node": "Build Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reply": {
+      "main": [
+        [
+          {
+            "node": "Reply 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

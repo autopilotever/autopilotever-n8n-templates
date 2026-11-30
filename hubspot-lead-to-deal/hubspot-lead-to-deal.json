@@ -1,0 +1,274 @@
+{
+  "name": "HubSpot: website lead to contact and deal, Slack alert for big budgets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Website lead to HubSpot contact and deal\n\n**Setup (about 15 minutes)**\n1. **New Lead** is a Webhook (POST). Send your form to its URL with the fields `email, first_name, last_name, company, budget, message`.\n2. **HubSpot credential**: Authentication is set to **Service Key** (paste the key as App Token). The old API Key option is deprecated by HubSpot. OAuth2 also works.\n3. **Create or Update Contact** matches on email, so a repeat lead updates the same contact.\n4. **Create Deal**: pick your Deal Stage (and Pipeline) from the list. The deal is linked to the contact.\n5. **Big Budget?** sends a Slack alert when the budget is 5,000 or more. Change the number and the channel (default `#sales`).\n\nTest with a fake lead first and delete it in HubSpot afterwards.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 540,
+        "width": 560,
+        "color": 7
+      },
+      "id": "d02ac903-a173-4e4e-9f21-b542a6433726",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hubspot-lead",
+        "options": {}
+      },
+      "id": "ed20508b-2930-45c9-b9b9-2d9236b3ac40",
+      "name": "New Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "6d8f567a-7db2-42bd-aa15-85bc57f535da"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1aff4536-af4c-45d8-9b94-abfba3e03817",
+              "name": "email",
+              "value": "={{ ($json.body.email || \"\").trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "9b11e9a6-ea9a-46f6-99f0-ff97810c494f",
+              "name": "firstName",
+              "value": "={{ ($json.body.first_name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "c409369f-7639-4145-abc4-fccbb4c4268f",
+              "name": "lastName",
+              "value": "={{ ($json.body.last_name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "4ad4356c-40d3-4d1a-9a3e-5dc79eb13185",
+              "name": "company",
+              "value": "={{ ($json.body.company || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "38018299-8a2a-41f2-ac2d-4a11bc7e6a0b",
+              "name": "budget",
+              "value": "={{ Number($json.body.budget) || 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "f4c67f27-3fbc-47ca-bb82-5c3ca5654d8c",
+              "name": "message",
+              "value": "={{ $json.body.message || \"\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "493f5b1f-3a01-4ee3-8da7-903b3d9830c3",
+      "name": "Clean Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "contact",
+        "operation": "upsert",
+        "email": "={{ $json.email }}",
+        "additionalFields": {
+          "firstName": "={{ $json.firstName }}",
+          "lastName": "={{ $json.lastName }}",
+          "companyName": "={{ $json.company }}",
+          "message": "={{ $json.message }}"
+        },
+        "options": {}
+      },
+      "id": "463970b7-491b-400d-835c-2cf445f8a268",
+      "name": "Create or Update Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "deal",
+        "operation": "create",
+        "stage": "",
+        "additionalFields": {
+          "dealName": "={{ ($('Clean Lead').item.json.company || $('Clean Lead').item.json.email) + \" website lead\" }}",
+          "amount": "={{ String($('Clean Lead').item.json.budget) }}",
+          "associatedVids": "={{ [$('Create or Update Contact').item.json.vid] }}"
+        }
+      },
+      "id": "01dad84e-1317-476d-a93e-8af100eaaaec",
+      "name": "Create Deal",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1854b970-caca-4243-b66f-c1b882333104",
+              "leftValue": "={{ $('Clean Lead').item.json.budget }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": 5000
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "39ef31ee-cc74-48f9-ad9b-87298ea5e470",
+      "name": "Big Budget?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "=New lead with a big budget: {{ $('Clean Lead').item.json.firstName }} {{ $('Clean Lead').item.json.lastName }} ({{ $('Clean Lead').item.json.company }}), budget {{ $('Clean Lead').item.json.budget }}. Deal created in HubSpot.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "586a504e-0e1c-4bd8-b216-c7fcca0d711a",
+      "name": "Alert Sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ccc48068-88f3-4cdc-a9d0-ef5629dacaf0",
+      "name": "Normal Lead",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead": {
+      "main": [
+        [
+          {
+            "node": "Clean Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Lead": {
+      "main": [
+        [
+          {
+            "node": "Create or Update Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or Update Contact": {
+      "main": [
+        [
+          {
+            "node": "Create Deal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Deal": {
+      "main": [
+        [
+          {
+            "node": "Big Budget?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Big Budget?": {
+      "main": [
+        [
+          {
+            "node": "Alert Sales",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Normal Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,379 @@
+{
+  "name": "Gym: failed membership payment follow-up (Stripe)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Failed membership payment: member email, staff alert, log\n\n**Setup (about 10 minutes)**\n1. Only for gyms whose memberships are Stripe subscriptions in their own Stripe account.\n2. **Stripe Trigger**: add your Stripe credential. Event **invoice.payment_failed**. Publishing the workflow creates the Stripe webhook endpoint.\n3. **Config**: gym name, front desk email, phone.\n4. **Gmail** + **Google Sheets**: add credentials, pick the log sheet.\n\nStripe can email the member itself (Billing > Revenue recovery). If that is on, change this email to a short personal note or remove it so members do not get two emails. While Stripe still plans a retry (next_payment_attempt set) the member gets a soft reminder; on the last failed try the front desk is told to call.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 520,
+        "color": 7
+      },
+      "id": "be3233ff-b60f-498c-a37c-675ba2d47083",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "events": [
+          "invoice.payment_failed"
+        ]
+      },
+      "id": "9e0c4742-3acd-4f50-bf69-8a8d7b427020",
+      "name": "Payment Failed",
+      "type": "n8n-nodes-base.stripeTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "defea655-d117-4ebc-8b22-d7396bb30453"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "17a0617c-670f-4fb9-87cf-c7e7bff93fa2",
+              "name": "gymName",
+              "value": "Your Gym",
+              "type": "string"
+            },
+            {
+              "id": "25097721-cbaf-48a5-bfce-b71e514439f1",
+              "name": "frontDeskEmail",
+              "value": "REPLACE_WITH_FRONT_DESK_EMAIL",
+              "type": "string"
+            },
+            {
+              "id": "b81b28df-3539-4f54-8769-d247d520cff5",
+              "name": "gymPhone",
+              "value": "(555) 010-0000",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "70f037da-e5d5-4d09-ab02-5f340897a50b",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "777cdd35-c23b-4643-a584-ee490604a080",
+              "name": "member",
+              "value": "={{ $('Payment Failed').item.json.data.object.customer_name || 'there' }}",
+              "type": "string"
+            },
+            {
+              "id": "6ca43965-8aeb-43a0-b304-0601e44a5123",
+              "name": "email",
+              "value": "={{ $('Payment Failed').item.json.data.object.customer_email }}",
+              "type": "string"
+            },
+            {
+              "id": "582a99f8-6d16-4821-86a3-9548bd6c78e6",
+              "name": "amount",
+              "value": "={{ ($('Payment Failed').item.json.data.object.amount_due / 100).toFixed(2) }}",
+              "type": "string"
+            },
+            {
+              "id": "698cd8cf-6919-4b91-a922-330c6cc6c0c7",
+              "name": "attempt",
+              "value": "={{ $('Payment Failed').item.json.data.object.attempt_count }}",
+              "type": "number"
+            },
+            {
+              "id": "719e8a77-9578-481e-b746-796f100d8d6b",
+              "name": "nextRetry",
+              "value": "={{ $('Payment Failed').item.json.data.object.next_payment_attempt }}",
+              "type": "string"
+            },
+            {
+              "id": "4f0e689a-3008-45d6-b5e5-25dca220c67e",
+              "name": "payLink",
+              "value": "={{ $('Payment Failed').item.json.data.object.hosted_invoice_url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f9788a74-6d27-4bbf-9344-e2c57ee8f483",
+      "name": "Invoice Details",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8f3d1267-a2d4-4205-a626-102059c22119",
+              "leftValue": "={{ $json.nextRetry }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "84630100-beac-4959-bb27-d31ba063692b",
+      "name": "Stripe Will Retry?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Quick note about your {{ $('Config').first().json.gymName }} membership",
+        "emailType": "text",
+        "message": "=Hi {{ $json.member }},\n\nYour membership payment of ${{ $json.amount }} did not go through. It happens, usually an expired or replaced card.\n\nYou can update your card here:\n{{ $json.payLink }}\n\nYour access stays the same while we sort it out. Questions? Call us at {{ $('Config').first().json.gymPhone }}.\n\nSee you at the gym,\n{{ $('Config').first().json.gymName }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d336b4b5-f371-47c1-ba64-f96e6a2467d6",
+      "name": "Soft Reminder to Member",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        0
+      ],
+      "webhookId": "8f41f2f3-b174-4353-af16-71b279f41523"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.frontDeskEmail }}",
+        "subject": "=Call needed: last payment try failed for {{ $json.member }}",
+        "emailType": "text",
+        "message": "=The last automatic payment try failed for {{ $json.member }} ({{ $json.email }}), ${{ $json.amount }}, attempt {{ $json.attempt }}.\n\nPlease call or speak to them at the front desk. Invoice link: {{ $json.payLink }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6c50469f-dc4f-456d-8732-90867c38a511",
+      "name": "Alert Front Desk",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        200
+      ],
+      "webhookId": "af65457a-91b5-42ad-9cf5-c44cd4d5da69"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.toISODate() }}",
+            "Member": "={{ $('Invoice Details').item.json.member }}",
+            "Email": "={{ $('Invoice Details').item.json.email }}",
+            "Amount": "={{ $('Invoice Details').item.json.amount }}",
+            "Attempt": "={{ $('Invoice Details').item.json.attempt }}",
+            "Final Try": "={{ $('Invoice Details').item.json.nextRetry ? 'No' : 'Yes' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Member",
+              "displayName": "Member",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Attempt",
+              "displayName": "Attempt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Final Try",
+              "displayName": "Final Try",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3a940455-d688-480a-91b0-6fdbdb08cb7b",
+      "name": "Log Payment Issue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1140,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Payment Failed": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Invoice Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice Details": {
+      "main": [
+        [
+          {
+            "node": "Stripe Will Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stripe Will Retry?": {
+      "main": [
+        [
+          {
+            "node": "Soft Reminder to Member",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Front Desk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Soft Reminder to Member": {
+      "main": [
+        [
+          {
+            "node": "Log Payment Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Front Desk": {
+      "main": [
+        [
+          {
+            "node": "Log Payment Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

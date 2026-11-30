@@ -1,0 +1,193 @@
+{
+  "name": "MCP server: customer lookup, support ticket log and order status tools",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## n8n MCP Server Trigger: 3 support tools\n\n**Setup (about 20 minutes)**\n1. **MCP Server Trigger** uses **Bearer Auth**: create a Bearer Auth credential with a long random token. Your MCP client must send `Authorization: Bearer <token>`.\n2. The trigger has a Test URL (while you listen for a test event) and a Production URL (after you publish the workflow). Clients connect over SSE or streamable HTTP.\n3. **Find Customer** reads a **Customers** sheet (columns **Email, Name, Plan, Status**). The client fills the email.\n4. **Log Support Ticket** appends to a **Tickets** sheet (columns **Date, Email, Summary, Priority**).\n5. **Check Order Status** calls the sub-workflow from the second template. Import that one first, then pick it in this node.\n\nThe trigger only runs tools: it has no output to a next node. Keep tool descriptions short and specific, the client reads them to decide which tool to call.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 560,
+        "color": 7
+      },
+      "id": "baf96f6a-e4d7-4c74-8bd2-d2011ae4397e",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "bearerAuth",
+        "path": "support-tools"
+      },
+      "id": "21299e67-6f82-4f41-b595-c946a34511a6",
+      "name": "MCP Server Trigger",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "7c97959a-a775-4887-8902-7d8ecb061cd7"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Look up one customer by email address. Returns name, plan and account status.",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Email",
+              "lookupValue": "={{ $fromAI('email', 'Customer email address, lowercase', 'string') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5f50ffe6-d2b2-400b-acf1-f9c30d1400e4",
+      "name": "Find Customer",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        -240,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Save a support ticket. Call once per issue, after you know the email and the problem.",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [],
+          "value": {
+            "Date": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+            "Email": "={{ $fromAI('email', 'Customer email address, lowercase', 'string') }}",
+            "Summary": "={{ $fromAI('summary', 'One sentence describing the problem', 'string') }}",
+            "Priority": "={{ $fromAI('priority', 'low, normal or urgent', 'string') }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "1e06225f-9976-4fe0-8a35-1aa8810770aa",
+      "name": "Log Support Ticket",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        0,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Get the status and tracking number of one order by its order ID.",
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "orderId": "={{ $fromAI('orderId', 'The order ID, for example 1042', 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "orderId",
+              "displayName": "orderId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "22ca74f2-80e2-4d80-ae35-4022ab25fd6e",
+      "name": "Check Order Status",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        260
+      ]
+    }
+  ],
+  "connections": {
+    "Find Customer": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Support Ticket": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Order Status": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,157 @@
+{
+  "name": "Respond to Webhook: reply 202 right away, then run the slow steps",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Reply early, process later\n\n**Setup (about 10 minutes)**\n1. **Job Webhook**: Header Auth credential, Respond = \"Using 'Respond to Webhook' Node\".\n2. **Reply 202** answers at once with `{\"accepted\": true, \"jobId\": ...}` and status 202, so the caller does not wait for the slow part (useful when a platform cuts long requests).\n3. The workflow keeps running after the reply: **Slow Step** is a placeholder (swap in your AI, scraping or report step), **Job Done** posts the result to Slack.\n4. To give the caller the result later, store it (Sheets, database) under the jobId or send it to a callback URL.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 400,
+        "width": 460,
+        "color": 7
+      },
+      "id": "92fc065b-7703-49b1-b424-8af44cf775c9",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "job",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a3c04e7b-34ad-44ba-9bee-ff73ddd287df",
+      "name": "Job Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "453988c0-9614-44d6-91a4-b7a6ba79208d"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"accepted\": true, \"jobId\": $execution.id } }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "f1c46904-a511-4f72-8a0b-7a0989985d62",
+      "name": "Reply 202",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ad3dc086-7377-4f52-bd9f-0a1e58a98b5f",
+              "name": "jobId",
+              "value": "={{ $execution.id }}",
+              "type": "string"
+            },
+            {
+              "id": "ab8d9d25-2368-4565-bc3d-255a943b5b5d",
+              "name": "input",
+              "value": "={{ $json.body }}",
+              "type": "object"
+            },
+            {
+              "id": "a75a9c1e-2e73-4f5e-acb3-ce958e1eb3fc",
+              "name": "result",
+              "value": "Replace this node with the slow work",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3c02fecf-4217-499c-8608-1c518b99f847",
+      "name": "Slow Step",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#jobs",
+          "mode": "name"
+        },
+        "text": "=Job {{ $json.jobId }} finished: {{ $json.result }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "55c96f50-184d-4482-b3f4-89908a56003b",
+      "name": "Job Done",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Job Webhook": {
+      "main": [
+        [
+          {
+            "node": "Reply 202",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply 202": {
+      "main": [
+        [
+          {
+            "node": "Slow Step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slow Step": {
+      "main": [
+        [
+          {
+            "node": "Job Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

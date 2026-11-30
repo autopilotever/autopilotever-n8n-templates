@@ -1,0 +1,274 @@
+{
+  "name": "Shopify abandoned checkout email after 1 hour",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Abandoned checkout email (Shopify)\n\n**Setup (about 20 minutes)**\n1. **Shopify credential**: Access Token (custom app) or OAuth2 in both Shopify nodes. The app needs read access to orders and checkouts.\n2. **Checkout Started** listens to `checkouts/create`. Shopify fires it when a checkout starts, not when it is abandoned: the workflow waits and then checks for an order itself.\n3. **Checkout Details** skips checkouts without an email (Shopify can redact customer data for apps without protected customer data access).\n4. **Skip Repeats** drops a checkout token it has already seen (webhook retries).\n5. **Wait 1 Hour**: change the delay here. Long waits are saved in the n8n database.\n6. **Bought Already?** looks for an order with the same checkout token or email since the checkout started.\n7. **Send Reminder** (Gmail): add your credential, store name, postal address and an unsubscribe line.\n\nTurn off Shopify's own abandoned checkout email, or customers get two.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 580,
+        "color": 7
+      },
+      "id": "52edd0f1-8295-4bd9-8936-74cbb27c5b0c",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -660
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "topic": "checkouts/create"
+      },
+      "id": "c8609be7-d33d-4e58-a56b-59eaaffe2555",
+      "name": "Checkout Started",
+      "type": "n8n-nodes-base.shopifyTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "384d300b-6625-4c8c-ba4b-cc02a25397be"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  const c = item.json;\n  const email = (c.email || (c.customer && c.customer.email) || '').toLowerCase().trim();\n  if (!email || !c.abandoned_checkout_url) continue;\n  out.push({ json: {\n    token: c.token,\n    email,\n    firstName: (c.customer && c.customer.first_name) || (c.billing_address && c.billing_address.first_name) || 'there',\n    checkoutUrl: c.abandoned_checkout_url,\n    total: c.total_price,\n    currency: c.currency,\n    createdAt: c.created_at,\n  } });\n}\nreturn out;"
+      },
+      "id": "17c283d4-c8fa-45bb-8be1-089b00be21de",
+      "name": "Checkout Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.token }}",
+        "options": {}
+      },
+      "id": "bb4b22c3-d2e9-4802-a0bc-26a3dcd01827",
+      "name": "Skip Repeats",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "hours"
+      },
+      "id": "a6978bf5-8462-4f67-95b5-c3ab3a1243ad",
+      "name": "Wait 1 Hour",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        100
+      ],
+      "webhookId": "16a9d9b9-83df-493d-8bd9-6e257b5e5dee"
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "order",
+        "operation": "getAll",
+        "returnAll": true,
+        "options": {
+          "status": "any",
+          "createdAtMin": "={{ $('Checkout Details').item.json.createdAt }}"
+        }
+      },
+      "id": "0ba37d16-4d27-4f40-ba30-69a40e97b46c",
+      "name": "Get Orders Since Checkout",
+      "type": "n8n-nodes-base.shopify",
+      "typeVersion": 1,
+      "position": [
+        880,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Skip Repeats').first().json;\nconst bought = $input.all().some(i => i.json && (\n  (i.json.checkout_token && i.json.checkout_token === c.token) ||\n  (i.json.email || '').toLowerCase() === c.email));\nreturn [{ json: { ...c, bought } }];"
+      },
+      "id": "52b9d508-46d6-473c-8e41-4329b7ed9a63",
+      "name": "Bought Already?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "722a7712-4a62-40d4-b033-2fc8032f2c4a",
+              "leftValue": "={{ $json.bought }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "a0b82620-7453-4ed1-99dd-272f56baa1e7",
+      "name": "No Order Yet?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1320,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "You left something in your cart",
+        "emailType": "text",
+        "message": "=Hi {{ $json.firstName }},\n\nYou started a checkout with us but did not finish it. Your cart is saved here:\n{{ $json.checkoutUrl }}\n\nQuestions? Just reply to this email.\n\n[Your store name]\n[Your postal address]\nDon't want these reminders? Reply \"stop\" and we will remove you.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f9d5ea70-7a76-4385-800b-46484be96c9b",
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        0
+      ],
+      "webhookId": "f1aacf60-2e59-49f1-8fd6-cc569b7d10cd"
+    },
+    {
+      "parameters": {},
+      "id": "f3361bdc-9e1f-449c-a490-28c5e5a9978f",
+      "name": "Order Placed, Stop",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Checkout Started": {
+      "main": [
+        [
+          {
+            "node": "Checkout Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checkout Details": {
+      "main": [
+        [
+          {
+            "node": "Skip Repeats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Repeats": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 Hour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 Hour": {
+      "main": [
+        [
+          {
+            "node": "Get Orders Since Checkout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Orders Since Checkout": {
+      "main": [
+        [
+          {
+            "node": "Bought Already?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bought Already?": {
+      "main": [
+        [
+          {
+            "node": "No Order Yet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Order Yet?": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Order Placed, Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

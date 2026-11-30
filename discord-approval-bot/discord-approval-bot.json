@@ -1,0 +1,245 @@
+{
+  "name": "Discord: approval request with Send and Wait",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Approve requests from Discord (bot)\n\n**Setup (about 10 minutes)**\n1. Discord Developer Portal: create an app, **Bot > Reset Token**, copy the token. Under **Installation** add the scopes `bot` and `applications.commands`, give the bot Send Messages, then add it to your server.\n2. In all three Discord nodes: Connection Type **Bot Token**, create a **Discord Bot API** credential, then pick your server and channel.\n3. **Discount Request** is a form; swap it for your own trigger.\n4. The Approve / Decline buttons are links to your n8n instance, so the person clicking must be able to reach it (on self-hosted n8n set WEBHOOK_URL to your public address). The run waits up to 4 hours (Limit Wait Time), then goes on as not approved.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 520,
+        "color": 7
+      },
+      "id": "83e3a6fb-1bd9-44be-9e70-19f4a369e60c",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Discount request",
+        "formDescription": "Ask the team to approve a customer discount.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Customer",
+              "fieldName": "customer",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Discount (%)",
+              "fieldName": "discount",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Reason",
+              "fieldName": "reason",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4db3bb2e-2eb5-44fe-87e5-94af17ffbf0d",
+      "name": "Discount Request",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "39382ab6-b501-4639-9fbd-59a31cab6e23"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "guildId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "message": "=Discount request: {{ $json.discount }}% for {{ $json.customer }}\nReason: {{ $json.reason }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 4,
+              "resumeUnit": "hours"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "d662f89d-bbf5-4c14-b09e-0b0f9f182ddc",
+      "name": "Ask for Approval",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ],
+      "webhookId": "01107dfd-8483-4b55-93d2-76562af783c8"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e70b81d7-201c-4128-be0c-d0997e2f0792",
+              "leftValue": "={{ $json.data.approved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "09d158d5-2684-44e5-afe8-5c8de594c24b",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "guildId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sendTo": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "content": "=Approved: {{ $('Discount Request').item.json.discount }}% for {{ $('Discount Request').item.json.customer }}.",
+        "options": {}
+      },
+      "id": "88a16ee6-4ddc-4082-adc2-7d141bc37ae5",
+      "name": "Confirm Approval",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "guildId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sendTo": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "content": "=Not approved (declined or no answer in 4 hours): {{ $('Discount Request').item.json.customer }}.",
+        "options": {}
+      },
+      "id": "b33018bf-2033-4562-84c2-800efa257fa9",
+      "name": "Post Declined",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        720,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Discount Request": {
+      "main": [
+        [
+          {
+            "node": "Ask for Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask for Approval": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Confirm Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Declined",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

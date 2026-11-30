@@ -1,0 +1,175 @@
+{
+  "name": "Stripe failed invoice payment alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Stripe failed payment: email the customer + alert the team\n\n**Setup**\n1. **Stripe Trigger**: add your Stripe credential. Event is set to **invoice.payment_failed**. Add the Signature Secret after the first publish (see the article).\n2. **Gmail**: add your credential. The email goes to the invoice's customer email and links to the Stripe hosted invoice page, where the customer can pay with another card.\n3. **Slack**: add your credential and channel (default `#billing`).\n\nAmounts arrive in cents and are divided by 100 (fine for USD, EUR, GBP; zero-decimal currencies like JPY need no division).\n\nTemplate by AutopilotEver. Connect your own credentials before running. Test with your Stripe test key first.",
+        "height": 360,
+        "width": 460,
+        "color": 7
+      },
+      "id": "da820771-0e4a-427a-88a1-b1226cd7a1cf",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -140,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "events": [
+          "invoice.payment_failed"
+        ]
+      },
+      "id": "2bbd46bd-991d-4e3b-ae4a-d6d066a45b97",
+      "name": "Invoice Payment Failed",
+      "type": "n8n-nodes-base.stripeTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "f71a2ce1-c6ca-408c-86d9-2abd9310bfd4"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "00176260-31c8-465f-a5fd-3be9509c60bb",
+              "name": "Customer",
+              "value": "={{ $json.data.object.customer_name || \"there\" }}",
+              "type": "string"
+            },
+            {
+              "id": "2b71534f-08fd-48b0-b211-47106ccb2560",
+              "name": "Email",
+              "value": "={{ $json.data.object.customer_email }}",
+              "type": "string"
+            },
+            {
+              "id": "f4e183ce-c655-4c99-85a8-d35fa32b5b59",
+              "name": "Amount",
+              "value": "={{ ($json.data.object.amount_due / 100).toFixed(2) }}",
+              "type": "string"
+            },
+            {
+              "id": "0d1644ed-fb06-494f-b7d4-7ff38bea4eaa",
+              "name": "Currency",
+              "value": "={{ ($json.data.object.currency || \"\").toUpperCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "0b6c45e6-911b-488b-9353-b83162740b66",
+              "name": "Invoice",
+              "value": "={{ $json.data.object.number }}",
+              "type": "string"
+            },
+            {
+              "id": "9506418b-8327-4d16-962c-e9b69b417417",
+              "name": "Pay Link",
+              "value": "={{ $json.data.object.hosted_invoice_url }}",
+              "type": "string"
+            },
+            {
+              "id": "4e391723-9891-4f87-b68c-0f8d158fe8f3",
+              "name": "Attempt",
+              "value": "={{ $json.data.object.attempt_count }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e87dfdd6-a816-4da5-8489-4e18a0b7c9b7",
+      "name": "Invoice Details",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.Email }}",
+        "subject": "=Your payment for invoice {{ $json.Invoice }} did not go through",
+        "emailType": "text",
+        "message": "=Hi {{ $json.Customer }},\n\nWe could not collect {{ $json.Amount }} {{ $json.Currency }} for invoice {{ $json.Invoice }}. You can pay it or update your card here:\n{{ $json[\"Pay Link\"] }}\n\nThank you!",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "935fc5d5-4821-4c54-ab6a-701ba965e544",
+      "name": "Email the Customer",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#billing",
+          "mode": "name"
+        },
+        "text": "=Failed payment: {{ $json.Amount }} {{ $json.Currency }} from {{ $json.Email }} (invoice {{ $json.Invoice }}, attempt {{ $json.Attempt }})",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "1e280fb2-3da1-4087-8dfd-ec3aaa25403e",
+      "name": "Alert Billing Channel",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        460,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Invoice Payment Failed": {
+      "main": [
+        [
+          {
+            "node": "Invoice Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice Details": {
+      "main": [
+        [
+          {
+            "node": "Email the Customer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Alert Billing Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

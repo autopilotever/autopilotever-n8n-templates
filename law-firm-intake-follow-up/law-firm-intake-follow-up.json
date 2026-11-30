@@ -1,0 +1,969 @@
+{
+  "name": "Law firm intake: instant reply, day 1/3/7 follow-ups, stop when the lead replies",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Law firm intake follow-up\n\n**Setup (about 30 minutes)**\n1. **New Intake** is a Webhook (POST) with **Header Auth**: create the credential and send the same header from your website form. Fields: `name, email, phone, practice_area, sms_consent` (`yes` only when the person ticked an SMS consent box).\n2. **Log Lead**: Google Sheet with the columns **Email, Name, Phone, Practice Area, SMS Consent, Received, Stage**. Matches on Email.\n3. **Gmail** credential on every Gmail node, **Slack** channel for the intake person (default `#intake`), **Twilio** credential + your registered number in **Text Day 3**.\n4. Each **Check Reply** node looks for any email FROM the lead since the intake. If there is one, the sequence stops and the row is set to `replied`.\n5. Edit every message. Keep them free of case details and never promise representation.\n\n**Before you go live:** US texting from an app needs A2P 10DLC registration, honor STOP at once, and Wait days use the n8n server time. Check your state bar rules on prospective clients (ABA Model Rule 1.18). This template is not legal advice.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 600,
+        "color": 7
+      },
+      "id": "6fa60094-0705-48af-9ad2-4c896defac18",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -700
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "law-firm-intake",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "3a35f18c-9bec-48db-ac90-db9d24b6f5fa",
+      "name": "New Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "503593f0-c1ca-431b-8d0f-b109e93198a5"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c02be7bc-4751-41ff-aa07-201d564cf210",
+              "name": "name",
+              "value": "={{ ($json.body.name || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "3a4183da-41cf-4faf-b5de-0e32c0bd1b26",
+              "name": "firstName",
+              "value": "={{ ($json.body.name || \"\").trim().split(\" \")[0] || \"there\" }}",
+              "type": "string"
+            },
+            {
+              "id": "0d6bfec4-84e6-4d9c-ae75-e9145df82bb4",
+              "name": "email",
+              "value": "={{ ($json.body.email || \"\").trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "3b3d58b0-f926-44f4-80b3-16813afb8c6b",
+              "name": "phone",
+              "value": "={{ ($json.body.phone || \"\").replace(/[^0-9+]/g, \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "65fe3d0a-76a2-47c7-86ac-c6107997ac74",
+              "name": "practiceArea",
+              "value": "={{ $json.body.practice_area || \"general\" }}",
+              "type": "string"
+            },
+            {
+              "id": "e7043a62-41f2-42a0-8e2a-7ef729ae5123",
+              "name": "smsConsent",
+              "value": "={{ String($json.body.sms_consent).toLowerCase() === \"yes\" }}",
+              "type": "boolean"
+            },
+            {
+              "id": "9dacf9cf-9a50-49af-9e20-7937f95dc18a",
+              "name": "receivedAt",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "03e33405-4b6d-4c70-a2f7-799c2bd40c53",
+      "name": "Clean Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fb6fa579-39dd-4a6f-bd91-8aa6122167d1",
+              "name": "Email",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "d8192790-ff63-434a-a185-56f7824bf83a",
+              "name": "Name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "2878e9ed-e02a-44b5-a792-414788b7ee89",
+              "name": "Phone",
+              "value": "={{ $json.phone }}",
+              "type": "string"
+            },
+            {
+              "id": "91069510-7bc9-4e6e-9690-b01216ac7df5",
+              "name": "Practice Area",
+              "value": "={{ $json.practiceArea }}",
+              "type": "string"
+            },
+            {
+              "id": "e02f847e-33eb-4eaf-b502-692dd714016b",
+              "name": "SMS Consent",
+              "value": "={{ $json.smsConsent ? \"yes\" : \"no\" }}",
+              "type": "string"
+            },
+            {
+              "id": "21ed7c94-a0fa-4432-be5f-1ddc0609f39f",
+              "name": "Received",
+              "value": "={{ $json.receivedAt }}",
+              "type": "string"
+            },
+            {
+              "id": "193bd902-389b-47c0-962d-23c59e42271f",
+              "name": "Stage",
+              "value": "open",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0802d12d-b2ec-4f3f-9cfc-7fb5e2a19b38",
+      "name": "Lead Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c053e041-d52c-4684-9816-139020fbf40a",
+      "name": "Log Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Lead').first().json.email }}",
+        "subject": "We received your request",
+        "emailType": "text",
+        "message": "=Hi {{ $('Clean Lead').first().json.firstName }},\n\nThanks for contacting us. We received your request and someone from our intake team will reach out within one business day.\n\nPlease do not send documents or case details by email yet. Contacting us does not create an attorney-client relationship.\n\n[Your name]\n[Firm name] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "286fd0f8-53f1-40e6-a92c-8b83db87096d",
+      "name": "Send Confirmation",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "webhookId": "66b1ab9e-6774-4a8c-ab6f-f86e156bf4eb"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#intake",
+          "mode": "name"
+        },
+        "text": "=New intake: {{ $('Clean Lead').first().json.name }} ({{ $('Clean Lead').first().json.practiceArea }}), {{ $('Clean Lead').first().json.email }}, {{ $('Clean Lead').first().json.phone }}. SMS consent: {{ $('Clean Lead').first().json.smsConsent }}. Please call within one business day.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "6e9373ba-aafe-481a-b62a-fb4737fd2b9e",
+      "name": "Alert Intake Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        880,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "days"
+      },
+      "id": "bb722239-29aa-4097-82c6-7844be65cc58",
+      "name": "Wait 1 Day",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ],
+      "webhookId": "49ce36b3-1b59-4be4-8741-04660a93e789"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 1,
+        "simple": true,
+        "filters": {
+          "sender": "={{ $('Clean Lead').first().json.email }}",
+          "receivedAfter": "={{ $('Clean Lead').first().json.receivedAt }}",
+          "readStatus": "both"
+        }
+      },
+      "id": "ebbd85ab-d7a5-4d57-b7a1-ea36f3d88d11",
+      "name": "Check Reply Day 1",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        0
+      ],
+      "webhookId": "88d0f699-13e7-41b9-81b4-2ad60156f76d",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3318d993-fa2c-4e59-90c8-052c7ad73d8f",
+              "leftValue": "={{ $json.id }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "2c7e9468-9a07-4144-a121-32430e932289",
+      "name": "Replied by Day 1?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Lead').first().json.email }}",
+        "subject": "Following up on your request",
+        "emailType": "text",
+        "message": "=Hi {{ $('Clean Lead').first().json.firstName }},\n\nWe wanted to make sure you saw our reply. If you would like to set up a call, just reply with a time that works for you, or call us at [Phone].\n\n[Your name]\n[Firm name] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9f15b1d5-67c5-4bbf-80fe-b080bca8165f",
+      "name": "Follow-up Day 1",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        100
+      ],
+      "webhookId": "053ef33f-f015-40d7-9b13-1055b42d2099"
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "days"
+      },
+      "id": "0e5b8a5e-15c9-458b-be73-9af3f3c194da",
+      "name": "Wait 2 Days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        520
+      ],
+      "webhookId": "660239b5-db09-4f2c-98dd-812696ff861e"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 1,
+        "simple": true,
+        "filters": {
+          "sender": "={{ $('Clean Lead').first().json.email }}",
+          "receivedAfter": "={{ $('Clean Lead').first().json.receivedAt }}",
+          "readStatus": "both"
+        }
+      },
+      "id": "4a21a8ef-70b0-4efc-84e3-2669f9e1f2cf",
+      "name": "Check Reply Day 3",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        520
+      ],
+      "webhookId": "efa431c1-0db1-4ad2-8b9f-ece4609883a2",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "16aad50d-22ef-4ca6-abdc-a8ecdec29057",
+              "leftValue": "={{ $json.id }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "78fcbe15-1b44-48ed-8b78-c2a21546d0f7",
+      "name": "Replied by Day 3?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1faa072a-64d8-482b-886b-26817d9fae83",
+              "leftValue": "={{ $('Clean Lead').first().json.smsConsent }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "b6b6139b-d462-4259-98a8-8f7475ec9a1f",
+      "name": "SMS Consent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sms",
+        "operation": "send",
+        "from": "",
+        "to": "={{ $('Clean Lead').first().json.phone }}",
+        "toWhatsapp": false,
+        "message": "=Hi {{ $('Clean Lead').first().json.firstName }}, this is [Firm name] following up on your request. Reply here or call [Phone] to set up a call. Reply STOP to opt out."
+      },
+      "id": "5c4cd9b1-a094-471a-b169-d0c40e6af3d6",
+      "name": "Text Day 3",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        880,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Lead').first().json.email }}",
+        "subject": "Still happy to help",
+        "emailType": "text",
+        "message": "=Hi {{ $('Clean Lead').first().json.firstName }},\n\nWe are still happy to talk about your situation. Reply to this email or call [Phone] and we will find a time.\n\n[Your name]\n[Firm name] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "bd593eaf-7af1-49e2-9389-790f906d6322",
+      "name": "Email Day 3",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        720
+      ],
+      "webhookId": "65c1df5a-3033-45fd-b71f-c28dbcc41795"
+    },
+    {
+      "parameters": {
+        "amount": 4,
+        "unit": "days"
+      },
+      "id": "b6767e5f-3d01-42bc-9e4e-d71d361b87c4",
+      "name": "Wait 4 Days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        620
+      ],
+      "webhookId": "053f7404-47b8-4bac-b37f-6162cbc18130"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 1,
+        "simple": true,
+        "filters": {
+          "sender": "={{ $('Clean Lead').first().json.email }}",
+          "receivedAfter": "={{ $('Clean Lead').first().json.receivedAt }}",
+          "readStatus": "both"
+        }
+      },
+      "id": "8a4dfbb6-f950-4e25-ab34-da4b06835589",
+      "name": "Check Reply Day 7",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        620
+      ],
+      "webhookId": "0ca6b59e-349b-47e9-90a8-cc539725a5d2",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "caa26254-7736-4092-9003-c6872f21b102",
+              "leftValue": "={{ $json.id }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "ee9dd035-b83c-44f4-900a-04a629ce43a6",
+      "name": "Replied by Day 7?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1540,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Lead').first().json.email }}",
+        "subject": "Closing your request for now",
+        "emailType": "text",
+        "message": "=Hi {{ $('Clean Lead').first().json.firstName }},\n\nWe have not heard back, so we are closing your request for now. If you still need help, reply to this email any time.\n\n[Your name]\n[Firm name] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "0c86a579-3d8f-44eb-8fc3-3f0219f018c1",
+      "name": "Close-out Day 7",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        720
+      ],
+      "webhookId": "ef56f069-f324-4781-b6be-c19962d4ae91"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bac5453f-a842-4073-bf6e-4f240a91b390",
+              "name": "Email",
+              "value": "={{ $('Clean Lead').first().json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "39a2a12b-1a2b-4a98-a446-ea775e7fe404",
+              "name": "Stage",
+              "value": "closed",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c0ab018d-fc8c-49ef-84ba-35d419cc1021",
+      "name": "Stage Closed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1980,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "871e5254-8f38-4b94-8cb0-45ecb6b08af3",
+      "name": "Mark Closed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2200,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "304971db-efec-4d22-9736-b894d5eadec8",
+              "name": "Email",
+              "value": "={{ $('Clean Lead').first().json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "044b97c7-2298-4cb0-bd7b-b068060ddcf4",
+              "name": "Stage",
+              "value": "replied",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cd23f5e0-3dbd-4207-bf55-9ce6a0086727",
+      "name": "Stage Replied",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "6fcbd8ea-5c5b-485d-8a96-5831c797c600",
+      "name": "Mark Replied",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2200,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "New Intake": {
+      "main": [
+        [
+          {
+            "node": "Clean Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Lead": {
+      "main": [
+        [
+          {
+            "node": "Lead Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Row": {
+      "main": [
+        [
+          {
+            "node": "Log Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Lead": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Alert Intake Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 Day",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 Day": {
+      "main": [
+        [
+          {
+            "node": "Check Reply Day 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Reply Day 1": {
+      "main": [
+        [
+          {
+            "node": "Replied by Day 1?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replied by Day 1?": {
+      "main": [
+        [
+          {
+            "node": "Stage Replied",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Follow-up Day 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Follow-up Day 1": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 Days": {
+      "main": [
+        [
+          {
+            "node": "Check Reply Day 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Reply Day 3": {
+      "main": [
+        [
+          {
+            "node": "Replied by Day 3?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replied by Day 3?": {
+      "main": [
+        [
+          {
+            "node": "Stage Replied",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SMS Consent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SMS Consent?": {
+      "main": [
+        [
+          {
+            "node": "Text Day 3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Day 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Day 3": {
+      "main": [
+        [
+          {
+            "node": "Wait 4 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Day 3": {
+      "main": [
+        [
+          {
+            "node": "Wait 4 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 4 Days": {
+      "main": [
+        [
+          {
+            "node": "Check Reply Day 7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Reply Day 7": {
+      "main": [
+        [
+          {
+            "node": "Replied by Day 7?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replied by Day 7?": {
+      "main": [
+        [
+          {
+            "node": "Stage Replied",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Close-out Day 7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close-out Day 7": {
+      "main": [
+        [
+          {
+            "node": "Stage Closed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage Closed": {
+      "main": [
+        [
+          {
+            "node": "Mark Closed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage Replied": {
+      "main": [
+        [
+          {
+            "node": "Mark Replied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

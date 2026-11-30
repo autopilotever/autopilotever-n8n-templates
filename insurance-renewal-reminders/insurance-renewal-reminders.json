@@ -1,0 +1,343 @@
+{
+  "name": "Insurance agency: renewal reminders at 60, 30 and 7 days with account manager approval",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Renewal reminders\n\n**Setup (about 20 minutes)**\n1. **Daily 8 AM** runs in the workflow timezone. Publish the workflow.\n2. **Get Policies** reads a **Renewals** sheet with ONLY these columns: **Client ID, First Name, Email, Line, Renewal Date, Last Reminder**. No policy numbers or personal details.\n3. **Renewals Due** picks renewals in 60, 30 or 7 days or less that have not had that reminder.\n4. **Approve Reminder** asks the account manager in `#renewals` (Approve / Decline, waits up to 24 hours). No answer = no email, the row stays due for tomorrow.\n5. **Send Reminder** is logistics only: your renewal is coming, reply to review it with your agent.\n6. **Mark Reminded** writes 60, 30 or 7 into Last Reminder (matches on Client ID).\n\nClient data also sits in n8n execution logs: set execution pruning. Not legal advice.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 620,
+        "width": 600,
+        "color": 7
+      },
+      "id": "6cf40d9a-aaf7-4b5c-acd5-8b93e73601e7",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -720
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "3096639b-ac3c-42ed-ba33-552be5b62f21",
+      "name": "Daily 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "d48a538a-396e-4c9c-8c93-c7a3194c1357",
+      "name": "Get Policies",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const DAY = 24 * 60 * 60 * 1000;\nconst today = new Date(new Date().toISOString().slice(0, 10));\nconst out = [];\nfor (const { json: r } of $input.all()) {\n  const renews = new Date(String(r['Renewal Date'] || '').slice(0, 10));\n  if (!r.Email || !r['Client ID'] || isNaN(renews)) continue;\n  const daysLeft = Math.round((renews - today) / DAY);\n  if (daysLeft < 0) continue;\n  const stage = daysLeft <= 7 ? 7 : daysLeft <= 30 ? 30 : daysLeft <= 60 ? 60 : null;\n  if (!stage) continue;\n  const last = Number(r['Last Reminder']) || 999;\n  if (last <= stage) continue;\n  out.push({ json: { clientId: String(r['Client ID']), firstName: r['First Name'] || 'there',\n    email: r.Email, line: r.Line || 'policy', renewalDate: String(r['Renewal Date']).slice(0, 10),\n    daysLeft, stage } });\n}\nreturn out;"
+      },
+      "id": "46cc8a0d-ff07-49d0-98c8-3ff613ee8feb",
+      "name": "Renewals Due",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#renewals",
+          "mode": "name"
+        },
+        "message": "=Renewal reminder for client {{ $json.clientId }} ({{ $json.line }}), renews {{ $json.renewalDate }} ({{ $json.daysLeft }} days). Send the {{ $json.stage }}-day email?",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "id": "c57a49bf-5631-4eda-ab81-96f0493b270d",
+      "name": "Approve Reminder",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ],
+      "webhookId": "64ac838b-aef8-4f8e-84db-892539f6376c"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5a5490d6-6659-4476-a534-3833733ed9a2",
+              "leftValue": "={{ $json.data.approved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "9b2e3e03-89fc-4408-9b45-616e09e8efcd",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Renewals Due').item.json.email }}",
+        "subject": "=Your {{ $('Renewals Due').item.json.line }} renewal is coming up on {{ $('Renewals Due').item.json.renewalDate }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Renewals Due').item.json.firstName }},\n\nA quick reminder that your {{ $('Renewals Due').item.json.line }} policy renews on {{ $('Renewals Due').item.json.renewalDate }}. If anything changed (new car, new address, new business activity), reply to this email or call us and your agent will review it with you.\n\n[Agent name]\n[Agency name] | [Phone]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1bbaeb8c-a0ff-4577-8794-c2134919372d",
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "webhookId": "71f19b34-7e6b-47a2-80e4-56d03402664b"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7f9ba2d5-8f1b-4919-b37a-ee40286147ef",
+              "name": "Client ID",
+              "value": "={{ $('Renewals Due').item.json.clientId }}",
+              "type": "string"
+            },
+            {
+              "id": "42d053d9-5b71-4da4-a2b4-5b908a55c690",
+              "name": "Last Reminder",
+              "value": "={{ $('Renewals Due').item.json.stage }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4ccbdcb0-9d86-4471-af3c-fbe9484f9efa",
+      "name": "Reminder Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Client ID"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "fc9b3b59-16e6-4893-8e5a-170fc0d954ae",
+      "name": "Mark Reminded",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "668122a1-9f68-4728-8f11-a1bba0420187",
+      "name": "Not Approved",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Daily 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Policies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Policies": {
+      "main": [
+        [
+          {
+            "node": "Renewals Due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Renewals Due": {
+      "main": [
+        [
+          {
+            "node": "Approve Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve Reminder": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reminder": {
+      "main": [
+        [
+          {
+            "node": "Reminder Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminder Row": {
+      "main": [
+        [
+          {
+            "node": "Mark Reminded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,506 @@
+{
+  "name": "Automated patient intake: form to Data table, alerts without health details",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Patient intake form (n8n Form Trigger + Data table)\n\n**Setup (about 20 minutes)**\n1. **Intake Form**: Basic Auth is on. Create a Basic Auth credential and give the password to patients with the booking confirmation, or switch to None only if the form asks for no health details. Publish the workflow to get the Production URL.\n2. **Config**: clinic name, front desk email, sender address, clinic phone.\n3. **Store Intake**: create a Data table named `patient_intake` with the columns `intake_id, status, first_name, last_name, email, phone, date_of_birth, visit_type, preferred_date, insurance_plan, contact_consent, submitted_at` (all text).\n4. **Alert Front Desk** and **Confirm to Patient**: SMTP credential of a mail service that signed a BAA with you if you are a HIPAA covered entity.\n\n**Privacy by design**: both emails carry only the intake ID and the visit type, never answers from the form. Staff read the details in n8n. No symptoms, SSN or insurance card photos in this form. Run it on a self-hosted n8n you control and limit saved execution data.\nThis is a template, not legal advice. Check it with your compliance person.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 560,
+        "color": 7
+      },
+      "id": "b5496029-660f-4681-8436-87c81112fd91",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "basicAuth",
+        "formTitle": "New patient intake",
+        "formDescription": "Please fill this in before your first visit. Do not include symptoms or medical history here, we go over those with you in person.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "First name",
+              "fieldName": "first_name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Last name",
+              "fieldName": "last_name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Date of birth",
+              "fieldName": "date_of_birth",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true,
+              "placeholder": "name@example.com"
+            },
+            {
+              "fieldLabel": "Mobile phone",
+              "fieldName": "phone",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "(555) 123-4567"
+            },
+            {
+              "fieldLabel": "Type of visit",
+              "fieldName": "visit_type",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "New patient visit"
+                  },
+                  {
+                    "option": "Annual checkup"
+                  },
+                  {
+                    "option": "Follow-up visit"
+                  },
+                  {
+                    "option": "Other"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Preferred visit date",
+              "fieldName": "preferred_date",
+              "fieldType": "date",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Insurance plan name (optional)",
+              "fieldName": "insurance_plan",
+              "fieldType": "text",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Contact",
+              "fieldName": "contact_consent",
+              "fieldType": "checkbox",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "You may contact me by email or phone about this visit"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Send intake form",
+          "path": "patient-intake",
+          "ignoreBots": true,
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Thank you. We received your form and will contact you to confirm your visit."
+            }
+          }
+        }
+      },
+      "id": "7a26b1c3-ab6e-4273-adcb-f4f54d793d70",
+      "name": "Intake Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "c0540382-bce8-4d6b-b536-847c77c0d27a"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3bbbf3fe-ad49-41c1-87c4-015a07e7dbd4",
+              "name": "clinicName",
+              "value": "Northside Family Clinic",
+              "type": "string"
+            },
+            {
+              "id": "8b20481a-2753-485e-8ec6-7d7b4c0f3610",
+              "name": "frontDeskEmail",
+              "value": "frontdesk@example.com",
+              "type": "string"
+            },
+            {
+              "id": "dfb1bbef-3e4a-4f73-8246-c997c4648347",
+              "name": "fromEmail",
+              "value": "noreply@example.com",
+              "type": "string"
+            },
+            {
+              "id": "7987b415-4ede-41e9-9356-454e766c8a44",
+              "name": "clinicPhone",
+              "value": "(555) 000-0000",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7bf92cf9-79f4-4457-bf2c-52ae562b10dd",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Clean the form answers, check them and give the submission an intake ID.\n// Invalid answers are still stored (status 'needs check') so the front desk can call back.\nconst f = $('Intake Form').first().json;\nconst clean = v => String(v ?? '').trim();\nconst email = clean(f.email).toLowerCase();\nlet digits = clean(f.phone).replace(/\\D/g, '');\nif (digits.length === 10) digits = '1' + digits;\nconst problems = [];\nif (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) problems.push('email');\nif (digits.length !== 11 || !digits.startsWith('1')) problems.push('phone');\nconst consent = Array.isArray(f.contact_consent) ? f.contact_consent.length > 0 : Boolean(f.contact_consent);\nconst id = 'INT-' + DateTime.now().toFormat('yyLLdd') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();\nreturn [{ json: {\n  intake_id: id,\n  status: problems.length ? 'needs check' : 'new',\n  problems: problems.join(', '),\n  email_ok: !problems.includes('email'),\n  first_name: clean(f.first_name),\n  last_name: clean(f.last_name),\n  email,\n  phone: digits.length === 11 ? '+' + digits : clean(f.phone),\n  date_of_birth: clean(f.date_of_birth),\n  visit_type: clean(f.visit_type),\n  preferred_date: clean(f.preferred_date),\n  insurance_plan: clean(f.insurance_plan),\n  contact_consent: consent ? 'yes' : 'no',\n  submitted_at: DateTime.now().toISO(),\n} }];\n"
+      },
+      "id": "719654ce-7447-47ff-a3b3-5c5f888b14bf",
+      "name": "Check and Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "patient_intake",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "intake_id": "={{ $json.intake_id }}",
+            "status": "={{ $json.status }}",
+            "first_name": "={{ $json.first_name }}",
+            "last_name": "={{ $json.last_name }}",
+            "email": "={{ $json.email }}",
+            "phone": "={{ $json.phone }}",
+            "date_of_birth": "={{ $json.date_of_birth }}",
+            "visit_type": "={{ $json.visit_type }}",
+            "preferred_date": "={{ $json.preferred_date }}",
+            "insurance_plan": "={{ $json.insurance_plan }}",
+            "contact_consent": "={{ $json.contact_consent }}",
+            "submitted_at": "={{ $json.submitted_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "intake_id",
+              "displayName": "intake_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_name",
+              "displayName": "last_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "date_of_birth",
+              "displayName": "date_of_birth",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "visit_type",
+              "displayName": "visit_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "preferred_date",
+              "displayName": "preferred_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "insurance_plan",
+              "displayName": "insurance_plan",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "contact_consent",
+              "displayName": "contact_consent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "submitted_at",
+              "displayName": "submitted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a231b1bc-31f1-4cae-8a1e-34121b3050da",
+      "name": "Store Intake",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.fromEmail }}",
+        "toEmail": "={{ $('Config').first().json.frontDeskEmail }}",
+        "subject": "=New intake {{ $('Check and Normalize').first().json.intake_id }} ({{ $('Check and Normalize').first().json.status }})",
+        "emailFormat": "text",
+        "text": "=A new intake form arrived.\n\nIntake ID: {{ $('Check and Normalize').first().json.intake_id }}\nVisit type: {{ $('Check and Normalize').first().json.visit_type }}\nStatus: {{ $('Check and Normalize').first().json.status }}{{ $('Check and Normalize').first().json.problems ? \" (check: \" + $('Check and Normalize').first().json.problems + \")\" : \"\" }}\n\nOpen the patient_intake Data table in n8n to see the details.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4be49bf9-b7a0-47dc-9f05-2e1e12831bfb",
+      "name": "Alert Front Desk",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        100
+      ],
+      "webhookId": "681daab8-758e-4712-8209-51a764440f27"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "90933476-eea4-4b64-9bbf-356e8047361b",
+              "leftValue": "={{ $('Check and Normalize').first().json.email_ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "af34892c-5288-45f8-88a4-9954f806c5dc",
+      "name": "Email OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.fromEmail }}",
+        "toEmail": "={{ $('Check and Normalize').first().json.email }}",
+        "subject": "=We received your intake form ({{ $('Config').first().json.clinicName }})",
+        "emailFormat": "text",
+        "text": "=Hello {{ $('Check and Normalize').first().json.first_name }},\n\nThank you, we received your intake form. Your reference is {{ $('Check and Normalize').first().json.intake_id }}. Our front desk will contact you to confirm your visit.\n\nQuestions? Call us at {{ $('Config').first().json.clinicPhone }}.\n\n{{ $('Config').first().json.clinicName }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "108a17d9-67d0-4ec9-bd5d-06dc58a80876",
+      "name": "Confirm to Patient",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        0
+      ],
+      "webhookId": "df82bf9c-029d-48e1-a77e-851c41b93138"
+    },
+    {
+      "parameters": {},
+      "id": "90c59df1-3a83-46bb-82e3-b87137366a9d",
+      "name": "No Valid Email",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Intake Form": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Check and Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check and Normalize": {
+      "main": [
+        [
+          {
+            "node": "Store Intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Intake": {
+      "main": [
+        [
+          {
+            "node": "Alert Front Desk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Front Desk": {
+      "main": [
+        [
+          {
+            "node": "Email OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email OK?": {
+      "main": [
+        [
+          {
+            "node": "Confirm to Patient",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Valid Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

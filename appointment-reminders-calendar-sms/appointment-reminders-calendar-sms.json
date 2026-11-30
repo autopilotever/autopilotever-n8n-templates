@@ -1,0 +1,367 @@
+{
+  "name": "Automated appointment reminders: Google Calendar to SMS (Twilio)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Appointment reminders by SMS (24 h and 2 h before)\n\n**Setup (about 15 minutes)**\n1. **Config**: business name, your Twilio number (`fromNumber`, E.164 like +15551234567), callback phone, timezone, reminder hours (`24,2`) and catch-up window (60 minutes).\n2. **Get Upcoming Appointments**: Google Calendar credential, pick the booking calendar. Put the client phone in the event description (for example `Phone: 555 123 4567`). Booking tools that sync to Google Calendar usually add it there.\n3. **Get Sent Log** and **Log Sent**: Google Sheets credential, one sheet with columns **Key, Phone, Appointment, Hours Before, Sent At**.\n4. **Send SMS Reminder**: Twilio credential.\n\nRuns every 15 minutes. A reminder goes out once per appointment and mark (the Key in the log). All-day events, cancelled events and events without a phone number are skipped. Only text people who agreed to get texts; the message includes STOP.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 540,
+        "color": 7
+      },
+      "id": "4f66ca0b-a12b-49f9-9f3a-e73f31e9622f",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "06a9a5e2-59c2-4524-88e2-753ca5b6bb03",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "811bd719-2058-41b9-8d9b-cb710aa6ad2c",
+              "name": "businessName",
+              "value": "Northside Dental",
+              "type": "string"
+            },
+            {
+              "id": "4bdcca32-a46b-4762-8352-55fbe12113ea",
+              "name": "fromNumber",
+              "value": "+15550000000",
+              "type": "string"
+            },
+            {
+              "id": "541e4bef-2d66-4fe4-9a43-8bd8b5a8e80b",
+              "name": "callbackPhone",
+              "value": "(555) 000-0000",
+              "type": "string"
+            },
+            {
+              "id": "72943d2a-0347-4880-ab0a-57896fcdcd48",
+              "name": "timezone",
+              "value": "America/New_York",
+              "type": "string"
+            },
+            {
+              "id": "e253a273-ce73-4887-9816-f77626530d64",
+              "name": "reminderHours",
+              "value": "24,2",
+              "type": "string"
+            },
+            {
+              "id": "1b2ff36f-e796-4dee-9391-9d8edc72d30c",
+              "name": "catchUpMinutes",
+              "value": 60,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b3663131-d32b-4b62-beee-3307f4592ace",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "returnAll": true,
+        "timeMin": "={{ $now }}",
+        "timeMax": "={{ $now.plus({ hours: 25 }) }}",
+        "options": {
+          "orderBy": "startTime",
+          "singleEvents": true
+        }
+      },
+      "id": "c921655e-7af4-484c-a003-1f1f5fbf7c8e",
+      "name": "Get Upcoming Appointments",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        440,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per reminder that is due now. A reminder is due when the appointment starts within\n// <hours> hours and the mark passed less than catchUpMinutes ago. The Sent Log stops repeats.\nconst cfg = $('Config').first().json;\nconst hours = String(cfg.reminderHours).split(',').map(h => Number(h.trim())).filter(h => h > 0);\nconst now = DateTime.now();\nconst out = [];\nfor (const item of $input.all()) {\n  const ev = item.json;\n  if (!ev.id || ev.status === 'cancelled' || !ev.start || !ev.start.dateTime) continue; // skip all-day events\n  const text = [ev.description, ev.location].filter(Boolean).join(' ');\n  const m = text.match(/(\\+?1?[\\s.-]?\\(?\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4})/);\n  if (!m) continue; // no phone number in the event\n  let digits = m[1].replace(/\\D/g, '');\n  if (digits.length === 10) digits = '1' + digits;\n  if (digits.length !== 11) continue;\n  const start = DateTime.fromISO(ev.start.dateTime);\n  const minutesLeft = start.diff(now, 'minutes').minutes;\n  for (const h of hours) {\n    if (minutesLeft <= h * 60 && minutesLeft > h * 60 - Number(cfg.catchUpMinutes)) {\n      out.push({ json: {\n        key: ev.id + '-' + h + 'h',\n        phone: '+' + digits,\n        appointment: ev.summary || 'your appointment',\n        when: start.setZone(cfg.timezone).toFormat(\"ccc, LLL d 'at' h:mm a\"),\n        hoursBefore: h,\n      } });\n    }\n  }\n}\nreturn out;\n"
+      },
+      "id": "968df889-f641-4ce0-ab63-fa6882ec8b30",
+      "name": "Build Due Reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "0b8bb2a7-07ff-44f8-87b4-327a1eaf48eb",
+      "name": "Get Sent Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        0,
+        400
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Drop reminders whose Key is already in the Sent Log.\nconst sent = new Set($('Get Sent Log').all().map(i => String(i.json.Key || '')));\nreturn $('Build Due Reminders').all().filter(i => !sent.has(i.json.key)).map(i => ({ json: i.json }));\n"
+      },
+      "id": "587ac5be-ae25-4f8b-9ffa-4ed93b521d0b",
+      "name": "Keep Unsent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sms",
+        "operation": "send",
+        "from": "={{ $('Config').first().json.fromNumber }}",
+        "to": "={{ $json.phone }}",
+        "toWhatsapp": false,
+        "message": "=Reminder from {{ $('Config').first().json.businessName }}: {{ $json.appointment }} on {{ $json.when }}. Need to reschedule? Call {{ $('Config').first().json.callbackPhone }}. Reply STOP to opt out."
+      },
+      "id": "a3b1800b-a0b8-49ea-9d1a-efb979d67985",
+      "name": "Send SMS Reminder",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        440,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Key": "={{ $('Keep Unsent').item.json.key }}",
+            "Phone": "={{ $('Keep Unsent').item.json.phone }}",
+            "Appointment": "={{ $('Keep Unsent').item.json.appointment }}",
+            "Hours Before": "={{ $('Keep Unsent').item.json.hoursBefore }}",
+            "Sent At": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Key",
+              "displayName": "Key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Appointment",
+              "displayName": "Appointment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Hours Before",
+              "displayName": "Hours Before",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Sent At",
+              "displayName": "Sent At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f007f2c6-22b3-4a68-bb90-d12d9037b47c",
+      "name": "Log Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Get Upcoming Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Upcoming Appointments": {
+      "main": [
+        [
+          {
+            "node": "Build Due Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Due Reminders": {
+      "main": [
+        [
+          {
+            "node": "Get Sent Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sent Log": {
+      "main": [
+        [
+          {
+            "node": "Keep Unsent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Unsent": {
+      "main": [
+        [
+          {
+            "node": "Send SMS Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send SMS Reminder": {
+      "main": [
+        [
+          {
+            "node": "Log Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

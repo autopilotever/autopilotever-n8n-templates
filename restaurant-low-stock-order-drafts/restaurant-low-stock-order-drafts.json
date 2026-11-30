@@ -1,0 +1,308 @@
+{
+  "name": "Restaurant: weekday low-stock check, supplier order drafts in Gmail, Slack summary",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Low-stock check and supplier order drafts\n\n**Setup (about 30 minutes)**\n1. **Stock sheet** (one row per item) with the columns **Item, Unit, Par Level, Reorder Point, Pack Size, On Hand, Supplier, Supplier Email, On Order**. Update On Hand after each count.\n2. **Every Weekday 6 AM** runs in the workflow timezone (Workflow settings > Timezone). Publish the workflow or the schedule never fires.\n3. **Items to Reorder**: On Hand at or below the Reorder Point and On Order empty. Order quantity = Par Level minus On Hand, rounded up to whole packs. Rows with a blank or text number are listed in the summary instead.\n4. **Draft Supplier Order** creates a Gmail DRAFT per supplier. Nothing is sent: open the draft, check it and press Send.\n5. **Mark Draft Created** writes `draft` into On Order (matches on Item). Clear it when the delivery arrives.\n6. **Post Summary**: Slack credential and channel (default `#kitchen`).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 600,
+        "color": 7
+      },
+      "id": "d3e6bc13-f168-4083-8ca6-664815e987ba",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -720
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "44ee32ea-afc0-44d7-9fef-9455d9744249",
+      "name": "Every Weekday 6 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "a689e0aa-d4c5-4b4d-9b50-48108f779484",
+      "name": "Get Stock Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nconst bad = [];\nfor (const item of $input.all()) {\n  const r = item.json;\n  if (!r.Item) continue;\n  const onHand = Number(r['On Hand']);\n  const par = Number(r['Par Level']);\n  const point = Number(r['Reorder Point']);\n  const pack = Number(r['Pack Size']) || 1;\n  if (r['On Hand'] === '' || [onHand, par, point].some(isNaN)) { bad.push(r.Item); continue; }\n  if (String(r['On Order'] || '').trim() !== '') continue;\n  if (onHand > point) continue;\n  const qty = Math.ceil(Math.max(par - onHand, 0) / pack) * pack;\n  if (qty <= 0) continue;\n  out.push({ json: { item: r.Item, unit: r.Unit || '', orderQty: qty, packs: qty / pack,\n    onHand, par, supplier: r.Supplier || 'No supplier', supplierEmail: r['Supplier Email'] || '', bad } });\n}\nreturn out;"
+      },
+      "id": "e0f7d5b5-9230-4de5-8946-de6f63f85a09",
+      "name": "Items to Reorder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const groups = {};\nfor (const { json: r } of $input.all()) {\n  if (!r.item) continue;\n  const key = r.supplierEmail || r.supplier;\n  groups[key] = groups[key] || { supplier: r.supplier, supplierEmail: r.supplierEmail, lines: [] };\n  groups[key].lines.push(`- ${r.item}: ${r.orderQty} ${r.unit} (${r.packs} packs)`);\n}\nreturn Object.values(groups).map(g => ({ json: { ...g, body: g.lines.join('\\n') } }));"
+      },
+      "id": "7343908b-b241-417f-bee1-5405a13ec923",
+      "name": "Group by Supplier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "=Order from [Restaurant name] for {{ $now.toFormat('ccc LLL d') }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.supplier }},\n\nPlease send the following:\n\n{{ $json.body }}\n\nDelivery on your next run is fine. Reply to confirm, thank you.\n\n[Your name]\n[Restaurant name]",
+        "options": {
+          "sendTo": "={{ $json.supplierEmail }}"
+        }
+      },
+      "id": "53fc8fba-9a88-48cf-b95b-ca91501ce648",
+      "name": "Draft Supplier Order",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $('Items to Reorder').all().map(i => i.json);\nconst items = rows.filter(r => r.item);\nconst bad = rows.length ? rows[0].bad : [];\nlet text = `Low-stock check: ${items.length} items need ordering, drafts are in Gmail.`;\nif (items.length) text += '\\n' + items.map(r => `- ${r.item}: ${r.orderQty} ${r.unit} from ${r.supplier}`).join('\\n');\nif (bad.length) text += `\\nCheck these rows, the numbers are blank or not numbers: ${bad.join(', ')}`;\nreturn [{ json: { text } }];"
+      },
+      "id": "bca6ddce-5b51-459e-a026-1fbf464f25fd",
+      "name": "Build Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#kitchen",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "db2c099f-043f-4f8e-9108-d10eda2c4714",
+      "name": "Post Summary",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b7c76912-3429-4a08-ab25-f2dc0818a4ee",
+              "name": "Item",
+              "value": "={{ $json.item }}",
+              "type": "string"
+            },
+            {
+              "id": "cba01b29-3588-4b18-bd93-44cf8c96acc0",
+              "name": "On Order",
+              "value": "draft",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3dcdc14-040b-40b0-a1a6-6b14a6b5ab9f",
+      "name": "On Order Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Item"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "0331f658-48c4-4093-8e2e-08be2f1bc8f7",
+      "name": "Mark Draft Created",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Every Weekday 6 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Stock Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Stock Sheet": {
+      "main": [
+        [
+          {
+            "node": "Items to Reorder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Items to Reorder": {
+      "main": [
+        [
+          {
+            "node": "Group by Supplier",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "On Order Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group by Supplier": {
+      "main": [
+        [
+          {
+            "node": "Draft Supplier Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Supplier Order": {
+      "main": [
+        [
+          {
+            "node": "Build Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Summary": {
+      "main": [
+        [
+          {
+            "node": "Post Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Order Fields": {
+      "main": [
+        [
+          {
+            "node": "Mark Draft Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

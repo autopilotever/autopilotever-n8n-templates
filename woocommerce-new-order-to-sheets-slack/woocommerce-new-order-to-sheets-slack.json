@@ -1,0 +1,201 @@
+{
+  "name": "WooCommerce new order to Google Sheets and Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## WooCommerce new order: order log + Slack alert\n\n**Setup**\n1. **New Order** (WooCommerce Trigger): add a **WooCommerce API** credential (consumer key and secret from WooCommerce > Settings > Advanced > REST API, with Read/Write access, plus your store URL). Event is **order.created**.\n2. Publish the workflow: n8n creates the webhook in WooCommerce. Your n8n URL must be public HTTPS.\n3. Sheet headers in row 1: **Order ID, Order, Date, Status, Customer, Email, Total, Currency, Items**.\n4. **Log Order**: pick spreadsheet and sheet. Matched on **Order ID**, so a repeated webhook updates the row.\n5. **Alert Orders**: Slack credential and channel (default `#orders`).\n\norder.created also fires for orders that are not paid yet, so check the Status column (processing = paid).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 440,
+        "width": 480,
+        "color": 7
+      },
+      "id": "3633aa7b-8b21-42cb-9358-b88ce791e707",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "event": "order.created"
+      },
+      "id": "8494f74f-013c-48c2-8ded-0440fbb66030",
+      "name": "New Order",
+      "type": "n8n-nodes-base.wooCommerceTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "553146a6-103a-4ff5-acaf-d756f1645a2e"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1fb86fec-77a5-41ef-829f-06505a88732f",
+              "name": "Order ID",
+              "value": "={{ String($json.id) }}",
+              "type": "string"
+            },
+            {
+              "id": "70c62962-e82d-428d-99b9-095a0289b60d",
+              "name": "Order",
+              "value": "={{ $json.number }}",
+              "type": "string"
+            },
+            {
+              "id": "1b2b0920-3a1c-485b-b664-2eef453062a9",
+              "name": "Date",
+              "value": "={{ DateTime.fromISO($json.date_created).toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            },
+            {
+              "id": "53d2afb3-8489-44a8-b29b-ecff9a1b8de5",
+              "name": "Status",
+              "value": "={{ $json.status }}",
+              "type": "string"
+            },
+            {
+              "id": "b3884514-83de-4bdb-98d0-8726f3e79cfb",
+              "name": "Customer",
+              "value": "={{ [($json.billing || {}).first_name, ($json.billing || {}).last_name].filter(Boolean).join(\" \") }}",
+              "type": "string"
+            },
+            {
+              "id": "8e4970e5-33ea-4c9b-9c5a-5d7e96efb5b6",
+              "name": "Email",
+              "value": "={{ ($json.billing || {}).email || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "cee9f576-d459-4cf2-b7c5-26950c6107f2",
+              "name": "Total",
+              "value": "={{ Number($json.total) }}",
+              "type": "number"
+            },
+            {
+              "id": "a83c7c01-f4cb-4511-9619-e10fcde45432",
+              "name": "Currency",
+              "value": "={{ $json.currency }}",
+              "type": "string"
+            },
+            {
+              "id": "2e14a40f-5591-4e69-9f41-ca28863d8b02",
+              "name": "Items",
+              "value": "={{ ($json.line_items || []).map(i => i.quantity + \"x \" + i.name).join(\", \") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f75da8e0-9e5c-4cc4-b420-7fa9aa30bd6f",
+      "name": "Order Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Order ID"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "36a189a0-574d-406a-8875-810c3487b2bc",
+      "name": "Log Order",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#orders",
+          "mode": "name"
+        },
+        "text": "=New order #{{ $json.Order }} ({{ $json.Status }}): {{ $json.Total }} {{ $json.Currency }} from {{ $json.Customer || $json.Email }}\nItems: {{ $json.Items }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "9e1ddb47-da11-4f9f-bc20-629e32db878e",
+      "name": "Alert Orders",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        460,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "New Order": {
+      "main": [
+        [
+          {
+            "node": "Order Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Summary": {
+      "main": [
+        [
+          {
+            "node": "Log Order",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Alert Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

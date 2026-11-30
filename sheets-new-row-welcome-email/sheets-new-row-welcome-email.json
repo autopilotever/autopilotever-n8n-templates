@@ -1,0 +1,236 @@
+{
+  "name": "New Google Sheets row to welcome email",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New row in Google Sheets: send a welcome email\n\n**Setup**\n1. Sheet headers in row 1: **Email, First Name, Welcome Sent**.\n2. **New Row** (Google Sheets Trigger): add a Google Sheets Trigger credential, pick the spreadsheet and sheet. It checks for new rows every minute.\n3. **Has Email** skips rows without an email or rows already marked.\n4. **Send Welcome** (Gmail): add your credential, edit the text.\n5. **Mark Row**: same spreadsheet and sheet as the trigger. It writes the date into Welcome Sent, matched on Email.\n\nTip: add rows at the bottom only. The trigger remembers the last row it saw, so sorting or deleting rows in between can make it skip or repeat.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 380,
+        "width": 480,
+        "color": 7
+      },
+      "id": "8fd28021-f108-4993-9c37-4cd3905dae47",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "id": "3b5ea175-0282-440f-937e-391fa856c5b6",
+      "name": "New Row",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9a17fd5d-42cf-4179-b13b-02cf8e4e47b2",
+              "leftValue": "={{ $json.Email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "07946540-fca0-42a6-ae6a-b9942c85b0bb",
+              "leftValue": "={{ $json[\"Welcome Sent\"] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9b98b299-d85d-48c6-acef-5cb78fe700c7",
+      "name": "Has Email",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.Email }}",
+        "subject": "Welcome aboard",
+        "emailType": "text",
+        "message": "=Hi {{ $json[\"First Name\"] || \"there\" }},\n\nThanks for signing up. Reply to this email if you have any questions.\n\nBest regards",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4307243d-e8f9-4b8e-ae82-31cffdf3bde8",
+      "name": "Send Welcome",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a526a49b-092c-429a-9063-cf2d93a5404b",
+              "name": "Email",
+              "value": "={{ $('Has Email').item.json.Email }}",
+              "type": "string"
+            },
+            {
+              "id": "612428e2-543d-4188-abb4-cac20104f736",
+              "name": "Welcome Sent",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "edb91bfd-0642-4b1b-8e98-730a79193be4",
+      "name": "Row Update",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "453ea3c9-8784-43b1-b3ec-352a30927279",
+      "name": "Mark Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Row": {
+      "main": [
+        [
+          {
+            "node": "Has Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Email": {
+      "main": [
+        [
+          {
+            "node": "Send Welcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Welcome": {
+      "main": [
+        [
+          {
+            "node": "Row Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Row Update": {
+      "main": [
+        [
+          {
+            "node": "Mark Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

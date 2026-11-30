@@ -1,0 +1,164 @@
+{
+  "name": "Google Drive: new PDF in a folder, download it and post it to Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New PDF in a Drive folder to Slack\n\n**Setup (about 15 minutes)**\n1. **New File in Folder**: Google Drive credential (OAuth2). Trigger On = Changes Involving a Specific Folder, Watch For = File Created. Pick the Folder. Poll Times = Every Minute (change it if you want).\n   Files in subfolders do not trigger it.\n2. Several files added within one poll arrive as several items: every next node runs once per file.\n3. **Is PDF?** lets only PDFs through (mimeType).\n4. **Download PDF** puts the file in the binary field `data`.\n5. **Post to Slack** uploads the file to a channel with its name and Drive link. Edit the channel.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 420,
+        "width": 500,
+        "color": 7
+      },
+      "id": "7e4cabfe-3049-4e4a-a313-9a331c1eec86",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "70de48e3-7162-4cd4-a90f-9acaa1a62284",
+      "name": "New File in Folder",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "737714f8-aabc-4590-898e-41733f179f46",
+              "leftValue": "={{ $json.mimeType }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "application/pdf"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "2dc10c09-fff9-4600-b66c-a4a571cc4dad",
+      "name": "Is PDF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "696b32fa-0bd8-40c5-9698-7d7015efac70",
+      "name": "Download PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        440,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "options": {
+          "channelId": "",
+          "fileName": "={{ $('New File in Folder').item.json.name }}",
+          "initialComment": "=New PDF in Drive: {{ $('New File in Folder').item.json.name }}\n{{ $('New File in Folder').item.json.webViewLink }}"
+        }
+      },
+      "id": "d4962fdf-a35c-468f-977b-3720425770b6",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "New File in Folder": {
+      "main": [
+        [
+          {
+            "node": "Is PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is PDF?": {
+      "main": [
+        [
+          {
+            "node": "Download PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download PDF": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

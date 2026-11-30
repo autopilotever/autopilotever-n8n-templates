@@ -1,0 +1,234 @@
+{
+  "name": "Dental office: next day appointment reminder email (admin only, no treatment details)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Next day appointment reminder (admin only)\n\n**Setup (about 15 minutes)**\n1. **Every Day 4 PM** runs once a day in your n8n timezone.\n2. **Get Tomorrow's Appointments**: Google Calendar credential, pick the schedule calendar. Each appointment needs the patient as an attendee with an email address.\n3. **Build Reminder** uses only the first name, the time and your office details. It never reads the event title or notes, so no treatment details go into the email.\n4. **Send Reminder**: Gmail credential, edit the practice name, phone and address.\n5. **Log Reminder** writes only Event ID, Sent At and Status (headers in row 1), no names or emails.\n\n**Before real patient data:** check that every service in this flow (n8n, Google, your email) is covered by a signed business associate agreement where HIPAA requires one. Test with fake patients first. This template has no AI step.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 580,
+        "color": 7
+      },
+      "id": "bc024fe4-154f-453b-a2ba-7d17b7a138a0",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        -660
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 16
+            }
+          ]
+        }
+      },
+      "id": "06fc54a2-b988-433d-abc0-7fefe0d1a12f",
+      "name": "Every Day 4 PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "returnAll": true,
+        "timeMin": "={{ $today.plus({ days: 1 }) }}",
+        "timeMax": "={{ $today.plus({ days: 2 }) }}",
+        "options": {
+          "orderBy": "startTime",
+          "singleEvents": true
+        }
+      },
+      "id": "0517baae-ad6f-4fa6-b425-38ea273c8f1e",
+      "name": "Get Tomorrow's Appointments",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        220,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Uses only first name, time and office details. Never the event title or description.\nconst out = [];\nfor (const item of $input.all()) {\n  const e = item.json;\n  if (!e || !e.id || !e.start || !e.start.dateTime) continue;\n  const patient = (e.attendees || []).find(a => !a.organizer && !a.self && a.email);\n  if (!patient) continue;\n  const first = (patient.displayName || '').trim().split(' ')[0] || 'there';\n  const time = DateTime.fromISO(e.start.dateTime).toFormat('h:mm a');\n  out.push({ json: { eventId: e.id, to: patient.email, firstName: first, time } });\n}\nreturn out;"
+      },
+      "id": "5e3138c5-133c-4fa6-bbe2-8d037f2f5caa",
+      "name": "Build Reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "Reminder: your appointment tomorrow",
+        "emailType": "text",
+        "message": "=Hi {{ $json.firstName }},\n\nThis is a reminder of your appointment at [Practice name] tomorrow at {{ $json.time }}.\n\nNeed to reschedule? Call us at [phone] or reply to this email.\n\n[Practice name]\n[Address]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e69cf8b7-9412-4a19-8200-af541c40609b",
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ],
+      "webhookId": "5b802678-3985-47c8-a146-43de3b5cb764"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0cab037d-92e4-4a36-abdd-88996d0f5ca2",
+              "name": "Event ID",
+              "value": "={{ $('Build Reminder').item.json.eventId }}",
+              "type": "string"
+            },
+            {
+              "id": "8e59df5d-9e51-4aba-b532-6f592329fdd4",
+              "name": "Sent At",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            },
+            {
+              "id": "c69c71d4-b053-486e-bf08-476ae707b45b",
+              "name": "Status",
+              "value": "sent",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e17e033b-f9b8-44cc-ab03-2424ca8c32fb",
+      "name": "Pick Log Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "550bf98a-e7c1-4587-8527-5e24e74e9c10",
+      "name": "Log Reminder",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every Day 4 PM": {
+      "main": [
+        [
+          {
+            "node": "Get Tomorrow's Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Tomorrow's Appointments": {
+      "main": [
+        [
+          {
+            "node": "Build Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reminder": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reminder": {
+      "main": [
+        [
+          {
+            "node": "Pick Log Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Log Fields": {
+      "main": [
+        [
+          {
+            "node": "Log Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

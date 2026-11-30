@@ -1,0 +1,286 @@
+{
+  "name": "Gmail: label quote requests, log them in Sheets and send a reply",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Gmail quote requests: label, log, reply\n\n**Setup (about 15 minutes)**\n1. **Gmail credential**: OAuth2 (recommended). Self-hosted n8n needs your own Google Cloud OAuth client with the Gmail API enabled; n8n Cloud can sign in with Google directly.\n2. **New Unread Email** polls every 5 minutes, unread mail only, up to 10 emails per poll. Change the search in Filters > Search (default `in:inbox -category:promotions`).\n3. **Is Quote Request?** looks for quote, pricing or estimate in the subject. Edit the words to fit your business.\n4. **Add Lead Label**: create a label in Gmail first (for example Leads), then pick it here.\n5. **Log Lead**: sheet headers in row 1: **Message ID, Received, From, Subject, Snippet**. Matched on Message ID, so a repeat run never adds the same email twice.\n6. **Send Auto Reply** answers in the same thread. Edit the text. n8n attribution is off.\n\nPolling, not push: an email can wait up to one poll interval before the workflow sees it.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 560,
+        "color": 7
+      },
+      "id": "ccb686e9-d2ab-45e8-9855-338aeac3344d",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": true,
+        "maxResults": 10,
+        "filters": {
+          "q": "in:inbox -category:promotions",
+          "readStatus": "unread"
+        }
+      },
+      "id": "37fd737f-f820-4f5b-9757-3c115ab4eff5",
+      "name": "New Unread Email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "76ca4f15-2da9-4882-afd9-e8c2b64b3faf",
+              "leftValue": "={{ /quote|pricing|estimate/i.test($json.Subject || \"\") }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "8af8065f-e33c-445b-87d4-80b3f625c8da",
+      "name": "Is Quote Request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "addLabels",
+        "messageId": "={{ $('New Unread Email').item.json.id }}",
+        "labelIds": []
+      },
+      "id": "c8aeb17d-5164-404f-9c14-d701ea6d26a4",
+      "name": "Add Lead Label",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        0
+      ],
+      "webhookId": "89a658e4-e970-4019-a332-75a3a8fa1642"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f7c37f26-7862-4a3c-8b9a-0d3d6bfc472b",
+              "name": "Message ID",
+              "value": "={{ $('New Unread Email').item.json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "03769787-f014-4c85-9ab9-b5b5b7994966",
+              "name": "Received",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            },
+            {
+              "id": "b8bdd5c6-c6a3-4fb5-86ee-044872f54cc9",
+              "name": "From",
+              "value": "={{ $('New Unread Email').item.json.From }}",
+              "type": "string"
+            },
+            {
+              "id": "c71d8924-4909-4490-b382-38ae6b52d2a7",
+              "name": "Subject",
+              "value": "={{ $('New Unread Email').item.json.Subject }}",
+              "type": "string"
+            },
+            {
+              "id": "7fa181fd-764b-4cdb-a53e-0f112eb29e3e",
+              "name": "Snippet",
+              "value": "={{ $('New Unread Email').item.json.snippet }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "011d2317-49ac-4362-baa3-eaebbf3bad6f",
+      "name": "Pick Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Message ID"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "fdac1788-4592-4947-8d0f-04fcde186925",
+      "name": "Log Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $('New Unread Email').item.json.id }}",
+        "emailType": "text",
+        "message": "Hi,\n\nThanks for your message. We got your request and will send you a quote within one business day. If you have photos, measurements or a deadline, just reply to this email.\n\n[Your name]\n[Your business]",
+        "options": {
+          "appendAttribution": false,
+          "replyToSenderOnly": true
+        }
+      },
+      "id": "ea8e54b7-2c89-427c-9ed9-8961ec759e73",
+      "name": "Send Auto Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        0
+      ],
+      "webhookId": "e7211c00-5458-40b4-b5b0-9b1321d011da"
+    },
+    {
+      "parameters": {},
+      "id": "7fce71e8-c5fa-4162-a9af-af6047d6440b",
+      "name": "Not a Quote Request",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        460,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "New Unread Email": {
+      "main": [
+        [
+          {
+            "node": "Is Quote Request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Quote Request?": {
+      "main": [
+        [
+          {
+            "node": "Add Lead Label",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not a Quote Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Lead Label": {
+      "main": [
+        [
+          {
+            "node": "Pick Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Fields": {
+      "main": [
+        [
+          {
+            "node": "Log Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Lead": {
+      "main": [
+        [
+          {
+            "node": "Send Auto Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

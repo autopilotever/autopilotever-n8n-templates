@@ -1,0 +1,402 @@
+{
+  "name": "Run a CrewAI crew from n8n: kickoff, poll the status, use the result",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Run a CrewAI crew from n8n (kickoff + status polling)\n\n**Setup (about 10 minutes)**\n1. Deploy your crew on the CrewAI platform. Copy the crew URL and the Bearer token (Status tab of the crew).\n2. In n8n add a **Bearer Auth** credential with that token. Pick it in **Kickoff Crew** and **Get Crew Status**.\n3. **Crew Settings**: paste the crew URL. `GET <crew url>/inputs` shows the required input names.\n4. Connect Slack in **Alert Team** (or swap it for Gmail). Replace **Crew Result** with your next step.\n5. Publish and POST `{\"inputs\": {\"topic\": \"...\"}}` to **Start Crew**.\n\n**How it works:** Kickoff Crew returns a kickoff_id. Every 30 seconds Get Crew Status reads the state. SUCCESS goes to Crew Result (result_json, else result). FAILED or REVOKED alerts the team. Anything else waits again, up to maxChecks (20 x 30 s = 10 minutes), then alerts the team.\n\nSelf-hosted open-source CrewAI has no HTTP API of its own: wrap your crew in a small web service with the same two endpoints, or use the CrewAI platform.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 560,
+        "color": 7
+      },
+      "id": "0beaddcb-1574-4cba-90ce-d096b561aeea",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "crewai-kickoff",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "9f1d1252-ccd5-4a28-b0fe-54651a7493cf",
+      "name": "Start Crew",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "409c95c8-52b1-4528-89ad-9318d960d229"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "59f78aa9-2149-494f-b1c3-b08c3761c7ee",
+              "name": "crewUrl",
+              "value": "https://your-crew-url.crewai.com",
+              "type": "string"
+            },
+            {
+              "id": "dfc4749d-9374-4935-8854-e45f33d64ff5",
+              "name": "maxChecks",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "e3cde911-159a-43e6-a25e-a0e660d44e12",
+              "name": "inputs",
+              "value": "={{ $json.body.inputs }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "114db361-9a27-4aec-978b-d603421f0e65",
+      "name": "Crew Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "method": "POST",
+        "url": "={{ $json.crewUrl }}/kickoff",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ inputs: $json.inputs }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "017693b9-ab24-4c0d-bc77-d3f590fe61d4",
+      "name": "Kickoff Crew",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "045c8917-2bca-4028-a205-89a62070357e",
+      "name": "Wait 30 Seconds",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "webhookId": "c4f29f20-44dd-4281-84c9-7a30a6eb6cbf"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "url": "={{ $('Crew Settings').first().json.crewUrl }}/status/{{ $('Kickoff Crew').first().json.kickoff_id }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "7dd0b73d-818a-4976-b2a5-c8078d5de5b9",
+      "name": "Get Crew Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "8f2b79cf-15f8-461a-b118-2a2cef2bfb40",
+                    "leftValue": "={{ $json.state }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "SUCCESS"
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Done"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "b875487b-4999-42da-97ec-13253b7ae1ef",
+                    "leftValue": "={{ $json.state }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "FAILED"
+                  },
+                  {
+                    "id": "f0f625f5-820d-4585-a868-e0d80b75a942",
+                    "leftValue": "={{ $json.state }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "REVOKED"
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Failed"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Still Running",
+          "ignoreCase": true
+        }
+      },
+      "id": "df422812-0473-47c8-8489-2a7cf1105bfa",
+      "name": "Check State",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a528dd2a-a181-4a5a-a4c8-20f3e4c656a2",
+              "name": "kickoffId",
+              "value": "={{ $('Kickoff Crew').first().json.kickoff_id }}",
+              "type": "string"
+            },
+            {
+              "id": "4b7b4c4e-95f7-4fe2-ac0f-897c7d10d68a",
+              "name": "result",
+              "value": "={{ $json.result_json ?? $json.result }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "db649188-4059-4c6e-be36-68af43b3f86f",
+      "name": "Crew Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1360,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "e6ced17f-e8b4-4f21-ae00-43a1b933e763",
+              "leftValue": "={{ $runIndex + 1 }}",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              },
+              "rightValue": "={{ $('Crew Settings').first().json.maxChecks }}"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "fe2b9c8c-443b-416c-b266-2c3df0ad9fe1",
+      "name": "Under Max Checks?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1360,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#automation-alerts",
+          "mode": "name"
+        },
+        "text": "=CrewAI run needs a look. Kickoff ID: {{ $('Kickoff Crew').first().json.kickoff_id }}, state: {{ $('Get Crew Status').last().json.state }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "c5cb4e86-4fc8-4fee-8453-d1febbab3a30",
+      "name": "Alert Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1620,
+        60
+      ]
+    }
+  ],
+  "connections": {
+    "Start Crew": {
+      "main": [
+        [
+          {
+            "node": "Crew Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crew Settings": {
+      "main": [
+        [
+          {
+            "node": "Kickoff Crew",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kickoff Crew": {
+      "main": [
+        [
+          {
+            "node": "Wait 30 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 30 Seconds": {
+      "main": [
+        [
+          {
+            "node": "Get Crew Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Crew Status": {
+      "main": [
+        [
+          {
+            "node": "Check State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check State": {
+      "main": [
+        [
+          {
+            "node": "Crew Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Under Max Checks?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Under Max Checks?": {
+      "main": [
+        [
+          {
+            "node": "Wait 30 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,369 @@
+{
+  "name": "AI website research into Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI website research: page text in, clean columns out\n\n**Setup**\n1. Sheet headers in row 1: **URL, Status, Company, What They Sell, Contact Email, Has Pricing Page**. Put a website in URL and **new** in Status.\n2. **Websites To Check** and **Save Research**: add your Google Sheets credential, same spreadsheet and sheet.\n3. **OpenAI Chat Model**: add your OpenAI credential.\n4. **Fetch Website** waits 2 seconds between sites and never stops the run on a 404.\n\nThe AI only sees the visible text of the page you fetch (first 12,000 characters). If a fact is not on that page it should come back empty, so check a few rows by hand before you trust it.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 420,
+        "width": 480,
+        "color": 7
+      },
+      "id": "586e8fbb-9fc6-4da3-a0a8-6fd7352f9f0e",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -480
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "6fc65b53-a60b-413f-a803-0211d3984005",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "new"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "31a17485-5353-405a-8a39-84ba8a032c37",
+      "name": "Websites To Check",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; n8n scraper; +https://example.com/contact)"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 2000
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "b7ea50ac-c14d-4254-9246-e1241cbf0c79",
+      "name": "Fetch Website",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "sourceData": "json",
+        "dataPropertyName": "data",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "pageText",
+              "cssSelector": "body",
+              "returnValue": "text",
+              "skipSelectors": "script,style,noscript,svg,nav,footer",
+              "returnArray": false
+            }
+          ]
+        },
+        "options": {
+          "trimValues": true,
+          "cleanUpText": true
+        }
+      },
+      "id": "cfd21994-bdd9-4840-a4ef-dfe7a1220233",
+      "name": "Page Text",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "text": "={{ ($json.pageText || \"\").slice(0, 12000) }}",
+        "attributes": {
+          "attributes": [
+            {
+              "name": "company",
+              "type": "string",
+              "description": "Company or brand name",
+              "required": false
+            },
+            {
+              "name": "what_they_sell",
+              "type": "string",
+              "description": "One sentence: main product or service",
+              "required": false
+            },
+            {
+              "name": "contact_email",
+              "type": "string",
+              "description": "A contact email shown on the page, empty if none",
+              "required": false
+            },
+            {
+              "name": "has_pricing_page",
+              "type": "boolean",
+              "description": "True if the text mentions prices or a pricing page",
+              "required": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ff58371a-3d86-492a-8c5d-bf919babf129",
+      "name": "Extract Facts",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "83de6faf-cb43-465a-b1f2-356e8e5612fc",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        900,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3bcb6ec6-774c-4cc6-855a-b00c6b6090b0",
+              "name": "URL",
+              "value": "={{ $('Websites To Check').item.json.URL }}",
+              "type": "string"
+            },
+            {
+              "id": "1df4fa5c-7ba0-4f5d-8a26-d301d9033d64",
+              "name": "Status",
+              "value": "done",
+              "type": "string"
+            },
+            {
+              "id": "49026f54-4a24-46cd-9a65-b9e7bfb64428",
+              "name": "Company",
+              "value": "={{ $json.output.company || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "7a5f9325-e3e6-4b76-a22c-94e016214aa8",
+              "name": "What They Sell",
+              "value": "={{ $json.output.what_they_sell || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "e89efea0-53f7-4af1-928f-80d92d018d70",
+              "name": "Contact Email",
+              "value": "={{ $json.output.contact_email || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "669f3846-2303-494d-91bf-b044ebda8fd5",
+              "name": "Has Pricing Page",
+              "value": "={{ $json.output.has_pricing_page ? \"yes\" : \"no\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7429c23d-6915-417c-b49a-44ffb87ccf45",
+      "name": "Row Values",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1200,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "URL"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "8152f94a-7e64-4611-b15e-4e377ea05f69",
+      "name": "Save Research",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1420,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Run Manually": {
+      "main": [
+        [
+          {
+            "node": "Websites To Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Websites To Check": {
+      "main": [
+        [
+          {
+            "node": "Fetch Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Website": {
+      "main": [
+        [
+          {
+            "node": "Page Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page Text": {
+      "main": [
+        [
+          {
+            "node": "Extract Facts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Facts",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Facts": {
+      "main": [
+        [
+          {
+            "node": "Row Values",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Row Values": {
+      "main": [
+        [
+          {
+            "node": "Save Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

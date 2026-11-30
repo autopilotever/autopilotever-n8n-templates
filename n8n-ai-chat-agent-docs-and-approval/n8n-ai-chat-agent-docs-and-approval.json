@@ -1,0 +1,418 @@
+{
+  "name": "AI chat agent with document lookup and human approval (Flowise style, in n8n)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Chat agent: answers from your docs, a human approves every email\n\n**Setup (about 15 minutes)**\n1. **Embeddings OpenAI**, **Query Embeddings**, **OpenAI Chat Model**: add your OpenAI credential. Insert and search use the same embedding model.\n2. Replace the text in **Sample Docs** with your own FAQ, price list or policies, then click **Load Sample Docs** (Execute workflow). It is stored under Memory Key `company-docs`.\n3. **Slack Approval** (Human review): Slack credential and channel (default `#website-chat`). It gates **Send Quote Email**, so the agent can only send after someone clicks Approve.\n4. **Send Quote Email**: Gmail credential. The agent fills To, Subject and Message.\n5. Open the chat and ask \"do you charge for a service call?\".\n\n**Limits**: Simple Vector Store and Simple Memory live in the n8n process, a restart clears them (run step 2 again). Use Pinecone, Supabase or Postgres for production.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 520,
+        "width": 560,
+        "color": 7
+      },
+      "id": "425b0b88-c779-4f18-ba2d-c7460b85671f",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -460
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f10d3593-1ec7-49f8-ac35-40e4f7c34cf1",
+      "name": "Load Sample Docs",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3c0ccf05-d09f-45e5-b537-c1f4a07dee5e",
+              "name": "text",
+              "value": "Northside Plumbing: service area is the city and suburbs within 25 miles. Hours: Monday to Friday 7 AM to 6 PM, Saturday 8 AM to 2 PM, emergency line 24/7. Prices: service call $89 (waived if we do the repair), drain cleaning from $149, water heater install from $1,350, leak detection $199. Free estimates for jobs over $500. Payment: card, check or bank transfer, due on completion. Cancellation: free up to 24 hours before the visit, otherwise a $49 fee. Warranty: 1 year on labor, manufacturer warranty on parts.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "36a2d3c5-72ad-4bee-a1a1-a9362deca0c2",
+      "name": "Sample Docs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "value": "company-docs",
+          "mode": "list",
+          "cachedResultName": "company-docs"
+        },
+        "clearStore": true
+      },
+      "id": "8ae8ee11-ff1f-43d1-bd39-d64cd073c513",
+      "name": "Insert Docs",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "id": "c8c47566-6d5c-4bf0-91c7-b6f598150929",
+      "name": "Embeddings OpenAI",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        380,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.text }}",
+        "textSplittingMode": "custom",
+        "options": {}
+      },
+      "id": "7935da28-4a2d-4fe4-850f-6c530ca522ac",
+      "name": "Default Data Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        580,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "chunkSize": 1000,
+        "chunkOverlap": 200,
+        "options": {}
+      },
+      "id": "86dd9f48-0543-463d-b5fe-493161e4f9a6",
+      "name": "Recursive Character Text Splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        580,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "df2ba17d-f774-4827-8bd0-d35f8e0a5bdd",
+      "name": "When Chat Message Received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        1000,
+        0
+      ],
+      "webhookId": "89664dbb-3687-461a-bd61-f5352ba2d882"
+    },
+    {
+      "parameters": {
+        "promptType": "auto",
+        "options": {
+          "systemMessage": "You answer website chat questions for a small plumbing company.\n\n1. Use the Company Docs Search tool for every question about prices, hours, service area, payment, warranty or cancellation. Only state facts the tool returns. If the docs do not cover it, say a person will follow up.\n2. If the visitor wants a written quote or a callback, ask for their name and email, then use the Send Quote Email tool. A person on the team approves every email in Slack before it goes out, so tell the visitor the email is waiting for a quick review.\n\nKeep answers short and friendly. Never invent prices, discounts or appointment times.",
+          "maxIterations": 6
+        }
+      },
+      "id": "cf14ae40-7010-4055-bd48-380846694d18",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "96ad3efc-2b75-4588-87ef-55106dc4f595",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1040,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "fromInput",
+        "contextWindowLength": 10
+      },
+      "id": "f739cd28-d4d1-4cb8-a651-70346f9b0ac5",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        1200,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the company docs: prices, hours, service area, payment, warranty and cancellation rules.",
+        "memoryKey": {
+          "__rl": true,
+          "value": "company-docs",
+          "mode": "list",
+          "cachedResultName": "company-docs"
+        },
+        "topK": 4
+      },
+      "id": "d40f232d-14e0-4ff5-a039-5006947ea34e",
+      "name": "Company Docs Search",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        1360,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "id": "9664e2b1-c3a0-4256-85ba-08d5313af21e",
+      "name": "Query Embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#website-chat",
+          "mode": "name"
+        },
+        "message": "=The chat agent wants to send this email:\n\n{{ $tool.parameters }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 2,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "id": "649aff68-1361-48e8-ae14-3f5cff47ed85",
+      "name": "Slack Approval",
+      "type": "n8n-nodes-base.slackHitlTool",
+      "typeVersion": 2.7,
+      "position": [
+        1640,
+        260
+      ],
+      "webhookId": "7fb3c72e-8a54-49c2-822f-7b542d49b8f9"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Send a short quote or callback confirmation email to the visitor.",
+        "sendTo": "={{ $fromAI('to', 'Email address of the visitor', 'string') }}",
+        "subject": "={{ $fromAI('subject', 'Short subject line', 'string') }}",
+        "emailType": "text",
+        "message": "={{ $fromAI('message', 'Plain text email under 150 words, only facts from the docs', 'string') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1b64a4aa-f888-4dda-8c43-31087469eda9",
+      "name": "Send Quote Email",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        1640,
+        460
+      ],
+      "webhookId": "815be8af-90d9-4857-91ff-7f4e5cc1c5dc"
+    }
+  ],
+  "connections": {
+    "Load Sample Docs": {
+      "main": [
+        [
+          {
+            "node": "Sample Docs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Docs": {
+      "main": [
+        [
+          {
+            "node": "Insert Docs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Insert Docs",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Insert Docs",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Chat Message Received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company Docs Search": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Company Docs Search",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Approval": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Quote Email": {
+      "ai_tool": [
+        [
+          {
+            "node": "Slack Approval",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

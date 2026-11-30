@@ -1,0 +1,222 @@
+{
+  "name": "Discord: alert to a channel with a webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Alerts to a Discord channel (Discord webhook)\n\n**Setup (about 3 minutes)**\n1. In Discord: **Server Settings > Integrations > Webhooks > New Webhook**, pick the channel, **Copy Webhook URL**.\n2. In both Discord nodes: Connection Type **Webhook**, create a **Discord Webhook** credential and paste the URL. No bot needed.\n3. **Incoming Alert**: add Header Auth so only your systems can call it. Send JSON like `{\"title\":\"Disk almost full\",\"message\":\"92% used\",\"severity\":\"high\",\"source\":\"backup server\"}`.\n4. High severity posts with `@here`; everything else posts quietly.\n\nA message can hold up to 2000 characters. The embed uses Raw JSON because the Enter Fields method has no embed fields or footer.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 520,
+        "color": 7
+      },
+      "id": "8fc766a0-6dbc-4859-a8ad-d6f48c67fb10",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "discord-alert",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "113a9db8-b254-4506-8999-6103afd466e8",
+      "name": "Incoming Alert",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "1d32261f-dae6-4fb9-8b65-09bf7d8ea9df"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f5a01480-9160-4990-9d91-f23a14b8b7e2",
+              "name": "title",
+              "value": "={{ $json.body.title || \"Alert\" }}",
+              "type": "string"
+            },
+            {
+              "id": "e196f436-11b3-4ddd-a65c-7a053ef05177",
+              "name": "message",
+              "value": "={{ ($json.body.message || \"\").slice(0, 1800) }}",
+              "type": "string"
+            },
+            {
+              "id": "0e1d206f-5136-49b2-8949-4c461adb1a8c",
+              "name": "severity",
+              "value": "={{ ($json.body.severity || \"info\").toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "2fa24d5f-e997-4a70-8689-5e47f38cd103",
+              "name": "source",
+              "value": "={{ $json.body.source || \"n8n\" }}",
+              "type": "string"
+            },
+            {
+              "id": "3e47f616-02a7-4352-be34-019dd8900843",
+              "name": "color",
+              "value": "={{ ($json.body.severity || \"\").toLowerCase() === \"high\" ? 15158332 : 3447003 }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e72c3e9b-aa1f-4158-9257-fced16972a35",
+      "name": "Build Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "443a428a-fac5-464f-b746-1c34bf3be5de",
+              "leftValue": "={{ $json.severity }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "high"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "9398d81c-2947-4c69-8b00-2536e4f2ae87",
+      "name": "High Severity?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "operation": "sendLegacy",
+        "content": "=@here {{ $json.title }}",
+        "options": {},
+        "embeds": {
+          "values": [
+            {
+              "inputMethod": "json",
+              "json": "={{ JSON.stringify({ title: $json.title, description: $json.message, color: $json.color, timestamp: $now.toISO(), footer: { text: \"Source: \" + $json.source } }) }}"
+            }
+          ]
+        }
+      },
+      "id": "768d914c-dd51-4c37-b0c1-8de697be49af",
+      "name": "Send Urgent Alert",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "operation": "sendLegacy",
+        "content": "",
+        "options": {
+          "flags": [
+            "SUPPRESS_NOTIFICATIONS"
+          ]
+        },
+        "embeds": {
+          "values": [
+            {
+              "inputMethod": "json",
+              "json": "={{ JSON.stringify({ title: $json.title, description: $json.message, color: $json.color, timestamp: $now.toISO(), footer: { text: \"Source: \" + $json.source } }) }}"
+            }
+          ]
+        }
+      },
+      "id": "791fdd5b-4086-45df-9f65-2ab97f2267f3",
+      "name": "Send Info Alert",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        700,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Incoming Alert": {
+      "main": [
+        [
+          {
+            "node": "Build Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Alert": {
+      "main": [
+        [
+          {
+            "node": "High Severity?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "High Severity?": {
+      "main": [
+        [
+          {
+            "node": "Send Urgent Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Info Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

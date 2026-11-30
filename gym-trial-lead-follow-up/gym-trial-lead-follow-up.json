@@ -1,0 +1,452 @@
+{
+  "name": "Gym: free trial lead follow-up",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Free trial leads: instant reply + day 2 nudge\n\n**Setup (about 10 minutes)**\n1. **Config**: gym name, booking link (your class schedule or booking page), front desk email.\n2. **Google Sheets**: one sheet \"Trial Leads\" with the columns Email, Name, Phone, Goal, Created, Trial Booked. Staff set Trial Booked to `Yes` when the lead books.\n3. **Gmail**: add your credential.\n4. Put the form link (Free Trial Form, production URL) on your website or Instagram bio.\n\nThe workflow waits 2 days, reads the row again and only sends the nudge if Trial Booked is still empty.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 440,
+        "width": 520,
+        "color": 7
+      },
+      "id": "e1f6f9f5-be56-4a1d-989c-2ae39ea01012",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Book a free trial class",
+        "formDescription": "Tell us a bit about you and we will reply today.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "First name",
+              "fieldName": "name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Phone",
+              "fieldName": "phone"
+            },
+            {
+              "fieldLabel": "Main goal",
+              "fieldName": "goal",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Lose weight"
+                  },
+                  {
+                    "option": "Get stronger"
+                  },
+                  {
+                    "option": "Classes and community"
+                  },
+                  {
+                    "option": "Other"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6ebb0469-4acc-4258-ac89-cafbbc5a80ed",
+      "name": "Free Trial Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "8c4ad64f-b59c-4fb4-afcd-388403393603"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9d50108b-4d63-46b8-9640-a2f14b7da118",
+              "name": "gymName",
+              "value": "Your Gym",
+              "type": "string"
+            },
+            {
+              "id": "af26a82d-d00d-4d1d-b06a-eb26c1b006fc",
+              "name": "bookingUrl",
+              "value": "https://yourgym.com/schedule",
+              "type": "string"
+            },
+            {
+              "id": "e7271eef-c325-4910-bd68-7b37b2db82b9",
+              "name": "frontDeskEmail",
+              "value": "REPLACE_WITH_FRONT_DESK_EMAIL",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "33571fa2-46e7-464e-833f-7281d5edf306",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Email": "={{ $('Free Trial Form').item.json.email }}",
+            "Name": "={{ $('Free Trial Form').item.json.name }}",
+            "Phone": "={{ $('Free Trial Form').item.json.phone }}",
+            "Goal": "={{ $('Free Trial Form').item.json.goal }}",
+            "Created": "={{ $now.toISODate() }}",
+            "Trial Booked": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Goal",
+              "displayName": "Goal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Created",
+              "displayName": "Created",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Trial Booked",
+              "displayName": "Trial Booked",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "26a2c79b-4e1a-4cae-a0ca-8d2a803b7571",
+      "name": "Add Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Free Trial Form').item.json.email }}",
+        "subject": "=Your free trial at {{ $('Config').first().json.gymName }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Free Trial Form').item.json.name }},\n\nThanks for reaching out. Pick any beginner-friendly class for your free trial here:\n{{ $('Config').first().json.bookingUrl }}\n\nYou said your main goal is \"{{ $('Free Trial Form').item.json.goal }}\". Tell the coach when you arrive and they will show you where to start.\n\nSee you soon,\n{{ $('Config').first().json.gymName }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c67a6925-eaf2-47ce-bf0d-8640c4ec56cd",
+      "name": "Welcome Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ],
+      "webhookId": "c76179dd-6d23-4b00-99da-26804d2dfda7"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.frontDeskEmail }}",
+        "subject": "=New trial lead: {{ $('Free Trial Form').item.json.name }}",
+        "emailType": "text",
+        "message": "=New free trial lead: {{ $('Free Trial Form').item.json.name }}, {{ $('Free Trial Form').item.json.email }}, {{ $('Free Trial Form').item.json.phone }}. Goal: {{ $('Free Trial Form').item.json.goal }}.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "930d3ccb-9e6b-4896-ab2c-fe7a8526c62a",
+      "name": "Tell Front Desk",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        100
+      ],
+      "webhookId": "e0083490-67f7-4c98-a528-475d2c086c97"
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "days"
+      },
+      "id": "1d652b8f-6429-4f60-adf6-872a93f7e13f",
+      "name": "Wait 2 Days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        360
+      ],
+      "webhookId": "ab998de7-b8ff-49e9-8a14-02cf04036b61"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {},
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Email",
+              "lookupValue": "={{ $('Free Trial Form').item.json.email }}"
+            }
+          ]
+        }
+      },
+      "id": "bf0798fd-53d0-46b6-a8d9-c1fb9cdc18aa",
+      "name": "Check Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        360
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7f601186-96b0-4e55-a00f-b9782a3cff97",
+              "leftValue": "={{ $json[\"Trial Booked\"] }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "Yes"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "ffff6e15-8c3e-4035-ae05-8c724b4b2a16",
+      "name": "Not Booked Yet?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1320,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Free Trial Form').item.json.email }}",
+        "subject": "=Still up for a free class?",
+        "emailType": "text",
+        "message": "=Hi {{ $('Free Trial Form').item.json.name }},\n\nJust checking in: your free trial is still open. Here is the class schedule again:\n{{ $('Config').first().json.bookingUrl }}\n\nIf no time fits, reply with the days that work for you and we will find one.\n\n{{ $('Config').first().json.gymName }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d8e2eae3-7b60-47d5-b780-0747887e1590",
+      "name": "Day 2 Nudge",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        300
+      ],
+      "webhookId": "13eae48a-a989-4951-aa82-07ed49effa6e"
+    }
+  ],
+  "connections": {
+    "Free Trial Form": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Add Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Lead": {
+      "main": [
+        [
+          {
+            "node": "Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Welcome Email": {
+      "main": [
+        [
+          {
+            "node": "Tell Front Desk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tell Front Desk": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 Days": {
+      "main": [
+        [
+          {
+            "node": "Check Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Lead": {
+      "main": [
+        [
+          {
+            "node": "Not Booked Yet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not Booked Yet?": {
+      "main": [
+        [
+          {
+            "node": "Day 2 Nudge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

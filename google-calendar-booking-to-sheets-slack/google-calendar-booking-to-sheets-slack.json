@@ -1,0 +1,214 @@
+{
+  "name": "New Google Calendar booking to Google Sheets and Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New Google Calendar booking: log it and tell the team\n\nWhen a new event appears in the calendar (a booking tool, a client invite or one you add), it is saved as a row and posted to Slack.\n\n**Setup (about 15 minutes)**\n1. **New Calendar Event**: Google Calendar OAuth2 credential, then pick the calendar. Event Created only sees events created after you publish.\n2. **Booking Fields**: start and end use `dateTime`, or `date` for all-day events. Time zone: n8n settings or the workflow settings.\n3. **Log Booking**: sheet headers **Event ID, Title, Start, End, Attendees, Location, Link, Logged At**. Matched on **Event ID**, so a repeat never adds a second row.\n4. **Alert Team**: Slack credential + channel (default `#bookings`).\n\nChange Poll Times on the trigger if every minute is more than you need.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 540,
+        "color": 7
+      },
+      "id": "3f94aece-310f-47d0-94d9-9a27b91e46f9",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "calendarId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "triggerOn": "eventCreated",
+        "options": {}
+      },
+      "id": "63d1e2c7-c12b-405b-86f2-0aade32b7283",
+      "name": "New Calendar Event",
+      "type": "n8n-nodes-base.googleCalendarTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "be6fe161-d714-41c9-aa8d-b376ff0b333a",
+              "name": "Event ID",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "7ccca01f-54e4-4426-a290-e2639d9d274f",
+              "name": "Title",
+              "value": "={{ $json.summary || \"(no title)\" }}",
+              "type": "string"
+            },
+            {
+              "id": "8ea97002-ea3f-444b-bc27-694ed31275d0",
+              "name": "Start",
+              "value": "={{ $json.start?.dateTime || $json.start?.date }}",
+              "type": "string"
+            },
+            {
+              "id": "0a205fb2-6ef6-4d85-84ff-495aee462aa5",
+              "name": "End",
+              "value": "={{ $json.end?.dateTime || $json.end?.date }}",
+              "type": "string"
+            },
+            {
+              "id": "2db42b8f-cca0-4fb0-9eb6-5d958e6d21a3",
+              "name": "Attendees",
+              "value": "={{ ($json.attendees || []).map(a => a.email).join(\", \") }}",
+              "type": "string"
+            },
+            {
+              "id": "f7ce1be8-81c3-4985-a408-e1608487cb5f",
+              "name": "Location",
+              "value": "={{ $json.location || $json.hangoutLink || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "853c0c5c-0304-4863-a764-e4afb9e1af43",
+              "name": "Link",
+              "value": "={{ $json.htmlLink }}",
+              "type": "string"
+            },
+            {
+              "id": "871ceeb0-0220-47c3-bd2a-3b471357272c",
+              "name": "Logged At",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3ba46c33-321c-4a14-a946-283bee016d29",
+      "name": "Booking Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Event ID"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "cb0a5753-ffe0-4b8e-b386-2c02e9c56964",
+      "name": "Log Booking",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#bookings",
+          "mode": "name"
+        },
+        "text": "=New booking: *{{ $('Booking Fields').item.json.Title }}*\nWhen: {{ DateTime.fromISO($('Booking Fields').item.json.Start).toFormat('ccc d LLL, h:mm a') }}\nWho: {{ $('Booking Fields').item.json.Attendees || 'no guests' }}\n{{ $('Booking Fields').item.json.Link }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "7518b7a4-32ae-43fa-b278-2c74fa5508dc",
+      "name": "Alert Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New Calendar Event": {
+      "main": [
+        [
+          {
+            "node": "Booking Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booking Fields": {
+      "main": [
+        [
+          {
+            "node": "Log Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Booking": {
+      "main": [
+        [
+          {
+            "node": "Alert Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

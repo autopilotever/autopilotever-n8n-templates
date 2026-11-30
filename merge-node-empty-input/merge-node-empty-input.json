@@ -1,0 +1,245 @@
+{
+  "name": "n8n Merge node: empty input behaviour",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Merge node: what happens when one input is empty\n\nNo Orders Found filters out every order, so Input 2 gets 0 items. Run it and compare the Merge nodes:\n- Keep Matches: no output, the path stops here\n- Enrich Input 1: customers come through without order fields\n- Position + Include Any Unpaired Items: customers come through\n- Append: customers only\n\nFix for \"Merge returns nothing\": use Enrich Input 1 instead of Keep Matches when the second input can be empty. Always Output Data on the node before does not help here: Keep Matches still returns 0 items and Append gets an extra empty item.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 440,
+        "width": 520,
+        "color": 7
+      },
+      "id": "7150ffdf-6a05-4b7c-a5ac-0ab23e87deac",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -260
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "3dd5af83-9775-4d28-aca2-bd2632af3192",
+      "name": "Run Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 3 sample customers. C3 has no orders.\nreturn [\n  { json: { customerId: 'C1', name: 'Ana' } },\n  { json: { customerId: 'C2', name: 'Ben' } },\n  { json: { customerId: 'C3', name: 'Cleo' } },\n];"
+      },
+      "id": "15342ac3-3e89-47c3-822a-42b77a415b45",
+      "name": "Customers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 4 sample orders. C1 has two, order 1004 belongs to an unknown customer (C9).\nreturn [\n  { json: { orderId: 1001, customerId: 'C1', amount: 40 } },\n  { json: { orderId: 1002, customerId: 'C1', amount: 15 } },\n  { json: { orderId: 1003, customerId: 'C2', amount: 99 } },\n  { json: { orderId: 1004, customerId: 'C9', amount: 20 } },\n];"
+      },
+      "id": "53e2e1d8-971d-4f18-8790-8cbf21fec1e5",
+      "name": "Orders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "410a83b5-99ee-4744-880f-972d28592829",
+              "leftValue": "={{ $json.amount }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 1000
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "763bcfef-ce0d-4dab-ae79-8daaab2c82be",
+      "name": "No Orders Found",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        460,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByFields",
+        "fieldsToMatchString": "customerId",
+        "joinMode": "keepMatches",
+        "options": {}
+      },
+      "id": "115850fa-2036-4d37-981d-e0037de9cd15",
+      "name": "Keep Matches",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByFields",
+        "fieldsToMatchString": "customerId",
+        "joinMode": "enrichInput1",
+        "options": {}
+      },
+      "id": "ad57af1f-d798-4299-825f-3f96366f6a3c",
+      "name": "Enrich Input 1",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        780,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {
+          "includeUnpaired": true
+        }
+      },
+      "id": "a871cd9e-bb63-4bf9-a1c2-f58f3fdca0f2",
+      "name": "Position (Unpaired)",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        780,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "append"
+      },
+      "id": "a8de7f9a-18a1-4c88-bf87-d0eebf5c5206",
+      "name": "Append",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        780,
+        600
+      ]
+    }
+  ],
+  "connections": {
+    "Run Workflow": {
+      "main": [
+        [
+          {
+            "node": "Customers",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Orders": {
+      "main": [
+        [
+          {
+            "node": "No Orders Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customers": {
+      "main": [
+        [
+          {
+            "node": "Keep Matches",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Enrich Input 1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Position (Unpaired)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Orders Found": {
+      "main": [
+        [
+          {
+            "node": "Keep Matches",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Enrich Input 1",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Position (Unpaired)",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Append",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

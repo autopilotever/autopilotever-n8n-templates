@@ -1,0 +1,345 @@
+{
+  "name": "RAG: ingest a price list and answer chat questions (Simple Vector Store)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## RAG in one workflow (Simple Vector Store)\n\n**Setup (about 10 minutes)**\n1. **Embeddings OpenAI** and **Query Embeddings** and **OpenAI Chat Model**: add your OpenAI credential. Insert and search use the same embedding model (text-embedding-3-small).\n2. Click **Load Sample Docs** (Execute workflow). **Sample Price List** is the document; replace it with your own text, or a Google Drive / HTTP Request download (set Default Data Loader to Binary).\n3. **Insert Docs** splits the text (**Recursive Character Text Splitter**, chunk 1000, overlap 200) and stores it under Memory Key `price-list`. Clear Store is on, so a re-run replaces the old data.\n4. Open the chat and ask \"how much is a deep clean for 3 bedrooms?\". The agent calls **Price List Search** (same Memory Key).\n\n**Limits**: Simple Vector Store keeps data in memory only. A restart clears it, so run step 2 again. Use Pinecone, Supabase or Postgres for production.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 560,
+        "color": 7
+      },
+      "id": "58ba619e-53cd-462c-b371-22dcd0718784",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "682ac63c-9357-4a32-9c30-e30c60c9c71e",
+      "name": "Load Sample Docs",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "41e0bfa4-5c94-49bf-8494-88a29882e8a2",
+              "name": "text",
+              "value": "Bright Clean Co. service list (sample data)\nStandard home cleaning: 2 bedrooms 120 USD, 3 bedrooms 150 USD, 4 bedrooms 185 USD.\nDeep cleaning: add 60 USD to the standard price. Includes inside the oven and fridge.\nMove-out cleaning: from 220 USD, booked at least 3 days ahead.\nService area: within 20 miles of downtown. Outside the area: 25 USD travel fee.\nCancellation: free up to 24 hours before the visit, 40 USD after that.\nHours: Monday to Saturday, 8 am to 6 pm. No Sunday visits.\nPayment: card or bank transfer after the visit. No cash.",
+              "type": "string"
+            },
+            {
+              "id": "5423d4f1-3d44-4687-9df7-1a94e4687f45",
+              "name": "source",
+              "value": "price-list",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "de229491-2539-4115-8871-531b72480be3",
+      "name": "Sample Price List",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "value": "price-list",
+          "mode": "list",
+          "cachedResultName": "price-list"
+        },
+        "clearStore": true
+      },
+      "id": "edd4c100-58b4-46fd-ae6a-0f1b51276dba",
+      "name": "Insert Docs",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "id": "44087de3-0d9b-4bd2-9fab-c7199cca928e",
+      "name": "Embeddings OpenAI",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        380,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.text }}",
+        "textSplittingMode": "custom",
+        "options": {}
+      },
+      "id": "b97c7e44-2d96-4dce-9a3d-1017899bc353",
+      "name": "Default Data Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        580,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "chunkSize": 1000,
+        "chunkOverlap": 200,
+        "options": {}
+      },
+      "id": "e89aa577-2ba3-48a1-8c52-6421def4750e",
+      "name": "Recursive Character Text Splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        580,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "d50edc99-a38d-4891-b0df-48e983f15ca4",
+      "name": "When Chat Message Received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        1000,
+        0
+      ],
+      "webhookId": "b628c9e7-5378-474b-92f1-22272ee14564"
+    },
+    {
+      "parameters": {
+        "promptType": "auto",
+        "options": {
+          "systemMessage": "You answer customer questions for Bright Clean Co. Always search the price list tool first. Answer only with facts from the price list. If the price list does not cover the question, say you will pass it to the team."
+        }
+      },
+      "id": "0dec6863-b79e-4504-8178-7f55fdcce8e0",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "fc9109b7-3f19-48bd-8fca-b650493a8fe5",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1100,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "fromInput",
+        "contextWindowLength": 5
+      },
+      "id": "c8dd8a02-40a8-48ad-9117-276bd8384930",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        1280,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the Bright Clean Co. price list: prices, service area, cancellation rules, hours and payment.",
+        "memoryKey": {
+          "__rl": true,
+          "value": "price-list",
+          "mode": "list",
+          "cachedResultName": "price-list"
+        },
+        "topK": 4
+      },
+      "id": "31fbb53a-4349-463f-b8bc-8d1a626be096",
+      "name": "Price List Search",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        1460,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "id": "d2840e79-0e65-42ea-879d-4bd9a97ded3a",
+      "name": "Query Embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1460,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "Load Sample Docs": {
+      "main": [
+        [
+          {
+            "node": "Sample Price List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Price List": {
+      "main": [
+        [
+          {
+            "node": "Insert Docs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Insert Docs",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Insert Docs",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Chat Message Received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Price List Search": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Price List Search",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,128 @@
+{
+  "name": "AI agent memory: chat agent with Simple Memory",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Chat agent with Simple Memory\n\n**Setup (about 5 minutes)**\n1. **OpenAI Chat Model**: add your OpenAI credential (or swap in another chat model).\n2. **Simple Memory** takes the session from the Chat Trigger (Session ID = Connected Chat Trigger Node) and keeps the last 5 interactions (Context Window Length, node default 5).\n3. Open the chat panel, say your name, then ask \"what is my name?\" in a later message.\n\n**Limits**: Simple Memory lives inside the n8n process. It does not work in queue mode or multi-main setups, and a restart clears it. Use Postgres or Redis Chat Memory for production.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 420,
+        "width": 480,
+        "color": 7
+      },
+      "id": "30a5497b-9c4c-4f5f-9164-16dc9d034d91",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "57da4369-428b-492f-8bf5-56b112ddb489",
+      "name": "When Chat Message Received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "85e02c5e-be40-406a-a7be-27ae2677b929"
+    },
+    {
+      "parameters": {
+        "promptType": "auto",
+        "options": {
+          "systemMessage": "You are a helpful assistant for a small business. Keep answers short. Use what the user told you earlier in the conversation."
+        }
+      },
+      "id": "bfa7ed08-190c-4673-8f77-a7ad399b545a",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "663bc2b0-5352-45a4-a0f7-c6f6878a6605",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        180,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "fromInput",
+        "contextWindowLength": 5
+      },
+      "id": "0f5f3b92-92f1-4954-ae5c-54bf39272a5e",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        380,
+        260
+      ]
+    }
+  ],
+  "connections": {
+    "When Chat Message Received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
