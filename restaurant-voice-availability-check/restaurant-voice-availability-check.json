@@ -1,0 +1,137 @@
+{
+  "name": "Restaurant voice agent: check table availability (custom function)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Restaurant voice agent: table availability check\n\n**Setup (about 20 minutes)**\n1. **Availability Request**: add a Header Auth credential (for example header name x-api-key and a long random value). Publish and copy the production URL.\n2. In your voice platform, add a custom function (written for Retell AI: POST, JSON body with args) that calls this URL with the same header. Arguments: date (YYYY-MM-DD), time (HH:MM), party_size (number). The voice platform must reach n8n over a public URL (no localhost).\n3. **Read Bookings**: pick your Google Sheet. Headers: Date, Time, Party Size, Name, Phone.\n4. **Check Free Seats**: set SEATS_PER_SLOT to your capacity for one time slot.\n\n**Reply:** a short JSON the agent can read out (available, seats_left, message). This only CHECKS a slot. Booking into OpenTable, Toast or another system needs that vendor's API access.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 560,
+        "color": 7
+      },
+      "id": "497ab5cb-8a0d-4e48-8b53-643bbf1d6a19",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "restaurant-availability",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "id": "f2a6d158-9fe8-47ba-b31b-93f169dd6dcd",
+      "name": "Availability Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "61005e27-c8cf-4897-a6a7-6f390efeb4ba"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "3d2b6288-32e4-4be2-af07-5bda66568801",
+      "name": "Read Bookings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Seats per time slot. Change this to your own capacity.\nconst SEATS_PER_SLOT = 40;\nconst body = $('Availability Request').first().json.body || {};\nconst a = body.args || body; // Retell sends { name, call, args } or args only\nconst date = String(a.date || '').trim();\nconst time = String(a.time || '').trim();\nconst party = Number(a.party_size || 0);\nif (!date || !time || !party) {\n  return [{ json: { available: false, seats_left: null, message: 'I need the date, the time and the number of guests.' } }];\n}\nconst booked = $input.all()\n  .filter(i => String(i.json.Date) === date && String(i.json.Time) === time)\n  .reduce((sum, i) => sum + Number(i.json['Party Size'] || 0), 0);\nconst left = SEATS_PER_SLOT - booked;\nconst ok = left >= party;\nreturn [{ json: { available: ok, seats_left: Math.max(left, 0),\n  message: ok ? `Yes, we have room for ${party} on ${date} at ${time}.`\n              : `Sorry, ${time} on ${date} is full for ${party} guests. Can I check another time?` } }];"
+      },
+      "id": "e54df6fd-7d25-4e9c-8040-52c602ef9cbc",
+      "name": "Check Free Seats",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "8dbffe1a-a751-4311-a8a1-98e6d1bef6f5",
+      "name": "Answer Voice Agent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Availability Request": {
+      "main": [
+        [
+          {
+            "node": "Read Bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Bookings": {
+      "main": [
+        [
+          {
+            "node": "Check Free Seats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Free Seats": {
+      "main": [
+        [
+          {
+            "node": "Answer Voice Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,356 @@
+{
+  "name": "Travel agency: chase suppliers for unconfirmed bookings, then alert the advisor",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Supplier confirmation chaser (travel agency)\n\n**Setup (about 15 minutes)**\n1. Google Sheet tab **Bookings**, headers in row 1: booking_id, supplier, supplier_email, item (hotel, transfer, tour), status (Requested, Confirmed), travel_date, last_chased, chase_count. Dates YYYY-MM-DD.\n2. **Needs a Chase** keeps bookings that are not Confirmed, travel within 60 days, and not chased in the last 3 days. Change the numbers to fit your suppliers.\n3. **Under Chase Limit?** Up to 3 emails: a Gmail draft to the supplier (you check and send). After that the advisor gets an alert to call instead.\n4. **Log Chase**: updates last_chased and chase_count (match on booking_id).\n\nRuns every weekday at 9 AM in the workflow time zone.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 600,
+        "color": 7
+      },
+      "id": "40db54d8-ffec-41ff-8548-4d9c5d17e765",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "35d9caf2-6f68-4a7b-867f-82eb1fdba535",
+      "name": "Every Weekday 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "82c18586-9a0c-4c84-88eb-8ed5511ce23b",
+      "name": "Get Bookings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "fb42e5bf-925b-459a-97db-e7e78087c861",
+              "leftValue": "={{ $json.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "Confirmed"
+            },
+            {
+              "id": "d217aff8-135c-4abe-849e-2081c365b202",
+              "leftValue": "={{ DateTime.fromISO(String($json.travel_date)).diff($today, \"days\").days }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              },
+              "rightValue": 60
+            },
+            {
+              "id": "36c89dc7-e52a-4b06-bb4d-e304f8617ac7",
+              "leftValue": "={{ !$json.last_chased || DateTime.fromISO(String($json.last_chased)) <= $today.minus({ days: 3 }) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "ec718148-a4dd-4e29-ad97-60026e71127d",
+      "name": "Needs a Chase",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7de51a07-21c1-431c-af06-d9329145f4f7",
+              "leftValue": "={{ Number($json.chase_count || 0) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              },
+              "rightValue": 3
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "32cce57f-8377-474c-83bd-d12dc706defc",
+      "name": "Under Chase Limit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "=Confirmation request: booking {{ $json.booking_id }} ({{ $json.travel_date }})",
+        "emailType": "text",
+        "message": "=Hello {{ $json.supplier }} team,\n\nCould you please confirm booking {{ $json.booking_id }} ({{ $json.item }}) for {{ $json.travel_date }}? A short reply with the confirmation number is perfect.\n\nThank you,\n[Your name]\n[Agency name]",
+        "options": {
+          "sendTo": "={{ $json.supplier_email }}"
+        }
+      },
+      "id": "e4da30a0-5265-428e-a9ce-a488b341ac8e",
+      "name": "Draft to Supplier",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a67b4411-b6fa-4408-8d32-78fff97a95c4",
+              "name": "booking_id",
+              "value": "={{ $('Under Chase Limit?').item.json.booking_id }}",
+              "type": "string"
+            },
+            {
+              "id": "38131e86-f448-4f85-9318-f400741eccd8",
+              "name": "last_chased",
+              "value": "={{ $today.toFormat('yyyy-MM-dd') }}",
+              "type": "string"
+            },
+            {
+              "id": "9795999c-a286-41b0-a341-b5ba7c6805aa",
+              "name": "chase_count",
+              "value": "={{ Number($('Under Chase Limit?').item.json.chase_count || 0) + 1 }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d7b3474d-8841-4a68-a415-0f974f6c3473",
+      "name": "Chase Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "booking_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "5bfdcdaf-0a49-44f8-a05a-280c38ec0e06",
+      "name": "Log Chase",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1340,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "advisor@example.com",
+        "subject": "=Call supplier: {{ $json.supplier }} has not confirmed {{ $json.booking_id }}",
+        "emailType": "text",
+        "message": "=Booking {{ $json.booking_id }} ({{ $json.item }}, {{ $json.travel_date }}) is still {{ $json.status }} after {{ $json.chase_count }} emails. Please call {{ $json.supplier }}.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "14ebaacc-dd85-4e48-84d7-d5b1e6f940aa",
+      "name": "Alert Advisor to Call",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        220
+      ],
+      "webhookId": "5b15c74a-f330-49e0-aa96-3c68830d1162"
+    }
+  ],
+  "connections": {
+    "Every Weekday 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Bookings": {
+      "main": [
+        [
+          {
+            "node": "Needs a Chase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs a Chase": {
+      "main": [
+        [
+          {
+            "node": "Under Chase Limit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Under Chase Limit?": {
+      "main": [
+        [
+          {
+            "node": "Draft to Supplier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Advisor to Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft to Supplier": {
+      "main": [
+        [
+          {
+            "node": "Chase Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chase Fields": {
+      "main": [
+        [
+          {
+            "node": "Log Chase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

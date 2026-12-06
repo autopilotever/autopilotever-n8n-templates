@@ -1,0 +1,313 @@
+{
+  "name": "Accounting firm: deadline digest per preparer and month-end checklist",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Deadline digest + month-end checklist\n\n**Setup (about 15 minutes)**\n1. Sheet \"Deadlines\": Client, Task, Due Date (YYYY-MM-DD), Preparer Email, Status. Your firm fills the dates: check them against the IRS and state calendars, the template has no built-in deadlines.\n2. Sheet \"Month-End\": Task, Owner. One row per recurring close task.\n3. **Digest Settings**: alert days (default 14, 7, 2). **Month-End Checklist**: set the office email.\n4. Connect Google Sheets and Gmail. Set the workflow timezone in Settings.\n\n**How it works:** every weekday Days Left works out the days to each open deadline. Rows exactly 14 or 7 days out, or 2 days or less (overdue included), go into ONE email per preparer. On the 1st of each month a second trigger sends the month-end checklist. If n8n was down at 7 AM, that day's digest is skipped (the missed-run setting needs the durable scheduler, off by default in 2.44.x).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 580,
+        "color": 7
+      },
+      "id": "fa403159-cf87-4287-b49f-c3dd79a4202a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -540
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "80210d79-1f3c-4922-a4af-2aea9d961861",
+      "name": "Weekdays 7 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "73da1b2a-92ae-4a4f-b1aa-0aa7d99ecfd8",
+              "name": "alertDays",
+              "value": "={{ [14, 7, 2] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cac0019f-9148-4539-8bc7-58bd909273e9",
+      "name": "Digest Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "fad21fc1-aac2-41cc-9e7b-8b4ce854ea0e",
+      "name": "Read Deadlines",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Days left for every open deadline; keep the ones to alert today.\nconst days = $('Digest Settings').first().json.alertDays; // e.g. [14, 7, 2]\nconst today = $now.startOf('day');\nconst out = [];\nfor (const { json: r } of $input.all()) {\n  if (['filed', 'done'].includes(String(r.Status || '').trim().toLowerCase())) continue;\n  const due = DateTime.fromISO(String(r['Due Date'] || ''));\n  if (!due.isValid) continue;\n  const left = Math.round(due.startOf('day').diff(today, 'days').days);\n  const last = Math.min(...days);\n  if (days.includes(left) || left <= last) {\n    out.push({ json: { preparer: r['Preparer Email'], client: r.Client, task: r.Task, due: due.toISODate(), daysLeft: left } });\n  }\n}\nreturn out;"
+      },
+      "id": "8d10bb32-e0b7-449b-b637-4584ffe8acf8",
+      "name": "Days Left",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One email per preparer, most urgent first.\nconst by = {};\nfor (const { json: d } of $input.all()) (by[d.preparer] = by[d.preparer] || []).push(d);\nreturn Object.entries(by).map(([preparer, list]) => ({ json: {\n  preparer,\n  count: list.length,\n  lines: list.sort((a, b) => a.daysLeft - b.daysLeft)\n    .map(d => (d.daysLeft < 0 ? 'OVERDUE by ' + (-d.daysLeft) + (d.daysLeft === -1 ? ' day' : ' days')\n      : d.daysLeft + (d.daysLeft === 1 ? ' day left' : ' days left')) + ': '\n      + d.client + ', ' + d.task + ' (due ' + d.due + ')').join('\\n'),\n} }));"
+      },
+      "id": "79ff6b88-40ad-460a-93b0-efd21e53041b",
+      "name": "Group by Preparer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.preparer }}",
+        "subject": "=Deadlines this week: {{ $json.count }}",
+        "emailType": "text",
+        "message": "=Open deadlines that need you:\n\n{{ $json.lines }}\n\nMark a row Filed in the Deadlines sheet when it is done.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e124d718-9048-4194-99b0-a3b04b69adc9",
+      "name": "Deadline Digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "webhookId": "b17e4a61-a82b-4e44-a2e9-b7ca96ae469a"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "triggerAtDayOfMonth": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "84d7e671-1324-410e-9ade-fffbb34b7a59",
+      "name": "1st of the Month 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "1bdb4918-7079-45ce-ab1b-cd729d0dffe2",
+      "name": "Read Month-End Tasks",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One line per task: owner and task.\nconst lines = $input.all().map(i => '[ ] ' + i.json.Task + (i.json.Owner ? ' (' + i.json.Owner + ')' : ''));\nreturn [{ json: { month: $now.minus({ months: 1 }).toFormat('LLLL yyyy'), lines: lines.join('\\n'), count: lines.length } }];"
+      },
+      "id": "a1d5e19e-3430-4418-b0f2-15d8d1eb1eb0",
+      "name": "Checklist Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "office@example.com",
+        "subject": "=Month-end close for {{ $json.month }}: {{ $json.count }} tasks",
+        "emailType": "text",
+        "message": "=Month-end checklist for {{ $json.month }}:\n\n{{ $json.lines }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4045ebf4-11c2-42c4-b299-2bd1eda99179",
+      "name": "Month-End Checklist",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        320
+      ],
+      "webhookId": "15f7e861-30ec-4a52-afd5-b958e3c060ce"
+    }
+  ],
+  "connections": {
+    "Weekdays 7 AM": {
+      "main": [
+        [
+          {
+            "node": "Digest Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digest Settings": {
+      "main": [
+        [
+          {
+            "node": "Read Deadlines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Deadlines": {
+      "main": [
+        [
+          {
+            "node": "Days Left",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Days Left": {
+      "main": [
+        [
+          {
+            "node": "Group by Preparer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group by Preparer": {
+      "main": [
+        [
+          {
+            "node": "Deadline Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1st of the Month 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Read Month-End Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Month-End Tasks": {
+      "main": [
+        [
+          {
+            "node": "Checklist Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checklist Text": {
+      "main": [
+        [
+          {
+            "node": "Month-End Checklist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

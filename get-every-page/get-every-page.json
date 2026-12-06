@@ -1,0 +1,126 @@
+{
+  "name": "Get every page from an API: HTTP Request pagination with a wrapped list",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Get every page from an API (HTTP Request pagination)\n\n**Setup (about 5 minutes)**\n1. **Get All Products** calls the free practice API dummyjson.com (no account). It returns a WRAPPED list: `{\"products\": [...], \"total\", \"skip\", \"limit\"}`.\n2. Pagination: Update a Parameter in Each Request, Query `skip` = `{{ $pageCount * 30 }}` ($pageCount starts at 0), with `limit` = 30 as a normal query parameter.\n3. Pagination Complete When = **Other**, Complete Expression `{{ $response.body.products.length === 0 }}`. Do not use Response Is Empty here: it only counts a top-level array or an empty body, and a wrapped empty list is not empty to it.\n4. Limit Pages Fetched is on (Max Pages 20) as a safety net, Interval Between Requests 500 ms.\n5. **One Item per Product** splits each page's `products` list into single items.\n\nFor your own API, change the URL, the page parameter (page, offset, cursor) and the field name of the list in the expression and in Split Out.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 600,
+        "color": 7
+      },
+      "id": "64b0c76f-e90a-4c41-aca5-fa4ef9d62c2e",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -520
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "3b79b25a-7f24-47cc-b106-597947d1d94d",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://dummyjson.com/products",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "30"
+            },
+            {
+              "name": "select",
+              "value": "title,price"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "skip",
+                    "value": "={{ $pageCount * 30 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ $response.body.products.length === 0 }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20,
+              "requestInterval": 500
+            }
+          }
+        }
+      },
+      "id": "43bdc233-bc18-4173-bacb-2b8c0b950466",
+      "name": "Get All Products",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "products",
+        "options": {}
+      },
+      "id": "a7db7c4c-1395-45e4-a73c-3c795491560f",
+      "name": "One Item per Product",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Get All Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Products": {
+      "main": [
+        [
+          {
+            "node": "One Item per Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,214 @@
+{
+  "name": "Travel agency: booking confirmation, documents, balance and passport check drafts",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Booking confirmation and client chaser (travel agency)\n\n**Setup (about 20 minutes)**\n1. Google Sheet tab **Trips**, headers in row 1: trip_id, client_name, client_email, destination, status (Quoted, Booked, Cancelled), depart_date, return_date, balance_due_date, balance_paid (yes/no), docs_received (yes/no), passport_expiry, months_required, confirmation_sent, docs_sent, balance_sent, passport_flagged. Dates as YYYY-MM-DD.\n2. **months_required**: the advisor fills it per trip from the destination page of the State Department (rules differ by country and nationality). Store the passport EXPIRY DATE only, never the number.\n3. **Pick Due Message** picks ONE message per trip per day: booking confirmation, missing documents (45 days before departure), balance reminder (7 days before the due date), or a passport flag.\n4. Client messages become **Gmail drafts** for the advisor to check and send. A passport flag goes to the advisor only (edit the address in Pick Due Message).\n5. **Stamp Trip** writes today's date into the matching *_sent column (match on trip_id), so nothing repeats.\n\nRuns daily at 8 AM in the workflow time zone (Settings).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 700,
+        "width": 620,
+        "color": 7
+      },
+      "id": "fbf7a15e-fca0-4b36-906b-e9199f8c1d77",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "23ded6d0-fd22-424e-8aa4-948c61090f88",
+      "name": "Every Day 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "e9eed0a8-9c61-4e38-b433-1cda2edc64a4",
+      "name": "Get Trips",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One due message per trip. Dates in the sheet must be YYYY-MM-DD.\nconst ADVISOR = 'advisor@example.com';\nconst today = $now.startOf('day');\nconst d = (v) => v ? DateTime.fromISO(String(v)) : null;\nconst yes = (v) => String(v || '').trim().toLowerCase() === 'yes';\nconst out = [];\nfor (const item of $input.all()) {\n  const t = item.json;\n  if (String(t.status).trim() !== 'Booked') continue;\n  const depart = d(t.depart_date), ret = d(t.return_date) || depart;\n  const due = d(t.balance_due_date), expiry = d(t.passport_expiry);\n  if (!depart || !depart.isValid || depart < today) continue;\n  const daysToDepart = Math.round(depart.diff(today, 'days').days);\n  let msg = null;\n  if (!t.confirmation_sent) {\n    msg = { type: 'confirmation', column: 'confirmation_sent', to: t.client_email,\n      subject: `Your trip to ${t.destination} is booked`,\n      body: `Hi ${t.client_name},\\n\\nGood news: your trip to ${t.destination} on ${t.depart_date} is booked. We will send your documents and the payment schedule separately.\\n\\nReference: ${t.trip_id}` };\n  } else if (expiry && expiry.isValid && Number(t.months_required) > 0 && !t.passport_flagged &&\n             expiry < ret.plus({ months: Number(t.months_required) })) {\n    msg = { type: 'passport', column: 'passport_flagged', to: ADVISOR,\n      subject: `Check passport validity: ${t.trip_id}`,\n      body: `${t.client_name}: passport expiry ${t.passport_expiry} is less than ${t.months_required} months after ${t.return_date || t.depart_date}. Check the destination rules and call the client.` };\n  } else if (!yes(t.docs_received) && daysToDepart <= 45 && !t.docs_sent) {\n    msg = { type: 'documents', column: 'docs_sent', to: t.client_email,\n      subject: `Documents needed for ${t.destination}`,\n      body: `Hi ${t.client_name},\\n\\nYour trip is ${daysToDepart} days away. We still need your traveler details. Please reply to this email or call us.\\n\\nReference: ${t.trip_id}` };\n  } else if (!yes(t.balance_paid) && due && due.isValid && Math.round(due.diff(today, 'days').days) <= 7 && !t.balance_sent) {\n    msg = { type: 'balance', column: 'balance_sent', to: t.client_email,\n      subject: `Balance due ${t.balance_due_date}: ${t.destination}`,\n      body: `Hi ${t.client_name},\\n\\nA friendly reminder that the balance for your trip is due on ${t.balance_due_date}. Use the payment link from your invoice, or reply if you have questions.\\n\\nReference: ${t.trip_id}` };\n  }\n  if (msg) out.push({ json: { trip_id: t.trip_id, ...msg } });\n}\nreturn out;"
+      },
+      "id": "d8f8b99f-5839-4d04-b051-bf2cdbbc9cec",
+      "name": "Pick Due Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "sendTo": "={{ $json.to }}"
+        }
+      },
+      "id": "2c3554dc-09f1-485c-8733-604f9a5dde78",
+      "name": "Create Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify({ trip_id: $('Pick Due Message').item.json.trip_id, [$('Pick Due Message').item.json.column]: $today.toFormat('yyyy-MM-dd') }) }}",
+        "options": {}
+      },
+      "id": "ea8eda4b-2045-46b7-9508-0ae53bcd2685",
+      "name": "Stamp Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        900,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "trip_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "45131114-815e-44f0-be4c-4538215f012b",
+      "name": "Stamp Trip",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every Day 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Trips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Trips": {
+      "main": [
+        [
+          {
+            "node": "Pick Due Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Due Message": {
+      "main": [
+        [
+          {
+            "node": "Create Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Draft": {
+      "main": [
+        [
+          {
+            "node": "Stamp Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stamp Fields": {
+      "main": [
+        [
+          {
+            "node": "Stamp Trip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,385 @@
+{
+  "name": "Lead intake: AI qualify, log to Google Sheets, alert Slack on hot leads",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lead intake with AI qualification (n8n)\n\n**Setup (about 15 minutes)**\n1. Point your form or site at the production URL of **New Lead** (POST JSON with name, email, company, message). Different field names? Change them in **Lead Fields**.\n2. Connect an OpenAI credential in **OpenAI Chat Model** (any chat model works; pick yours).\n3. **Log Lead**: connect Google Sheets, pick the sheet. Columns: Received At, Name, Email, Company, Message, Score, Reason.\n4. **Alert Sales**: connect Slack and set your channel.\n\n**How it works:** Qualify Lead asks the model for JSON (score hot, warm or cold plus a one-line reason); the Structured Output Parser makes sure the reply has that shape. Every lead is logged, only hot leads ping Slack.\n\nn8n Cloud counts one execution per lead, no matter how many steps. The model call is billed by your AI provider.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 560,
+        "color": 7
+      },
+      "id": "19d619d1-3439-4dd8-9074-45abf3ac000a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "1778881c-8a99-4824-b6ae-a058d2d0eb9d",
+      "name": "New Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "70e977ca-1807-4c5e-9252-0c34d956b2da"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "22c6f22c-7bf1-4ece-93dc-462e02262dd9",
+              "name": "name",
+              "value": "={{ $json.body.name }}",
+              "type": "string"
+            },
+            {
+              "id": "492ddd12-f463-473d-a6be-d219533b30de",
+              "name": "email",
+              "value": "={{ $json.body.email }}",
+              "type": "string"
+            },
+            {
+              "id": "da00f269-0f14-4d99-abd6-b1c07eccdb7d",
+              "name": "company",
+              "value": "={{ $json.body.company }}",
+              "type": "string"
+            },
+            {
+              "id": "6c974db7-f358-41f7-8491-303b5370f210",
+              "name": "message",
+              "value": "={{ $json.body.message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ac650707-4db0-493c-9629-e8ccbf47ed0b",
+      "name": "Lead Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Name: {{ $json.name }}\nCompany: {{ $json.company }}\nEmail: {{ $json.email }}\nMessage: {{ $json.message }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You qualify inbound B2B leads for a small business. Score \"hot\" if the message shows a clear need, budget or timeline, \"warm\" if it is a real business with a vague need, \"cold\" if it is spam, a job seeker or a student. Give one short reason."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "2ba8191f-13b0-4680-887c-dbe8b8e34439",
+      "name": "Qualify Lead",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "020847fd-5ba6-4fa4-b77d-334d615e270d",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        400,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n  \"score\": \"hot\",\n  \"reason\": \"Asks for a quote this month for 3 locations\"\n}",
+        "autoFix": false
+      },
+      "id": "0539d93c-e0b7-4100-977a-f163bd54b499",
+      "name": "Lead Score Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        580,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "caf8c8ea-2894-4c02-b34d-00a902d08eea",
+              "name": "Received At",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "46f1f100-78da-4a0f-ae8e-b60b7a70b768",
+              "name": "Name",
+              "value": "={{ $('Lead Fields').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "90af248e-7738-46f4-b65f-b1015d13d41a",
+              "name": "Email",
+              "value": "={{ $('Lead Fields').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "fcf2950d-f4f6-4558-afdc-fedc33b10555",
+              "name": "Company",
+              "value": "={{ $('Lead Fields').item.json.company }}",
+              "type": "string"
+            },
+            {
+              "id": "8d2c74b5-28d3-43f1-99ae-952182f3db72",
+              "name": "Message",
+              "value": "={{ $('Lead Fields').item.json.message }}",
+              "type": "string"
+            },
+            {
+              "id": "c750dc70-8628-49c5-984e-93f9f4023b03",
+              "name": "Score",
+              "value": "={{ $json.output.score }}",
+              "type": "string"
+            },
+            {
+              "id": "da341f8c-8b1e-446f-8c79-c5123c7163e9",
+              "name": "Reason",
+              "value": "={{ $json.output.reason }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2f4769e9-46cf-468c-87d2-7c4a4cb2fa10",
+      "name": "Lead Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "1d63622d-adb2-4d21-8408-9991c8e0e7a6",
+      "name": "Log Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1020,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "4ed8b44e-4f59-4f04-a7a1-fba1328e27e4",
+              "leftValue": "={{ $('Lead Row').item.json.Score }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "hot"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "e0dd3105-15d7-4e7c-adf2-2451a9a2da2b",
+      "name": "Hot Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "=Hot lead: {{ $('Lead Row').item.json.Name }} ({{ $('Lead Row').item.json.Company }})\n{{ $('Lead Row').item.json.Reason }}\nEmail: {{ $('Lead Row').item.json.Email }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "50735085-51b7-4957-876d-c5d401c74d4d",
+      "name": "Alert Sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1480,
+        -80
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead": {
+      "main": [
+        [
+          {
+            "node": "Lead Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Fields": {
+      "main": [
+        [
+          {
+            "node": "Qualify Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Qualify Lead",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Score Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Qualify Lead",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qualify Lead": {
+      "main": [
+        [
+          {
+            "node": "Lead Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Row": {
+      "main": [
+        [
+          {
+            "node": "Log Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Lead": {
+      "main": [
+        [
+          {
+            "node": "Hot Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot Lead?": {
+      "main": [
+        [
+          {
+            "node": "Alert Sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

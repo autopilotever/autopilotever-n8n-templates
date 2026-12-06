@@ -1,0 +1,242 @@
+{
+  "name": "IF node: mixed AND and OR with two IF nodes",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Mixed AND / OR logic with two IF nodes\n\nOne IF node has ONE combinator for all its conditions: AND or OR, not both. For (A AND B) OR C, chain two IF nodes:\n1. Budget And Service? checks A AND B. True goes straight to Mark Hot.\n2. Its false branch goes to Referred?, which checks C. True also goes to Mark Hot.\n\nEverything else ends in Mark Nurture. Replace Sample Leads with your trigger and the Edit Fields nodes with your actions.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 440,
+        "width": 520,
+        "color": 7
+      },
+      "id": "16a7a717-55ba-45d2-ae93-50c4b7a08ad6",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -380
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a1657277-4260-4f06-9223-a8f632531d5e",
+      "name": "Run Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 4 sample leads. Rule: (budget >= 3000 AND service = automation) OR referred = true.\nreturn [\n  { name: 'Ana', budget: 8000, service: 'automation', referred: false },\n  { name: 'Ben', budget: 1200, service: 'automation', referred: true },\n  { name: 'Cleo', budget: 9000, service: 'design', referred: false },\n  { name: 'Dev', budget: 500, service: 'design', referred: false },\n].map(json => ({ json }));"
+      },
+      "id": "d1eef218-f4aa-4e35-878a-bd989d75167c",
+      "name": "Sample Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "4f501dfe-92f2-4b5a-96a4-ae3984adc97d",
+              "leftValue": "={{ $json.budget }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": 3000
+            },
+            {
+              "id": "a0d60ca6-9833-4bc9-a2df-a92b37e64962",
+              "leftValue": "={{ $json.service }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "automation"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "fca7a51b-40fe-487c-995a-f38dc2c3c4bb",
+      "name": "Budget And Service?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "13b6f05e-4234-4493-b597-1e57f219ad98",
+              "leftValue": "={{ $json.referred }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "feb3226e-5f4a-4ecb-934d-a66ca4d1f997",
+      "name": "Referred?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        680,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "423209c8-1891-485c-8e6f-39ebc1510bad",
+              "name": "stage",
+              "value": "hot",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "a6b8f4d9-d104-44fc-8e9d-9c4094002054",
+      "name": "Mark Hot",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        920,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0ff63d9f-175a-4614-936e-2203d9205e50",
+              "name": "stage",
+              "value": "nurture",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "e682cbfa-8d39-42bf-8f7f-eb75f74d8fd9",
+      "name": "Mark Nurture",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        920,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Run Workflow": {
+      "main": [
+        [
+          {
+            "node": "Sample Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Leads": {
+      "main": [
+        [
+          {
+            "node": "Budget And Service?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Budget And Service?": {
+      "main": [
+        [
+          {
+            "node": "Mark Hot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Referred?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Referred?": {
+      "main": [
+        [
+          {
+            "node": "Mark Hot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Nurture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

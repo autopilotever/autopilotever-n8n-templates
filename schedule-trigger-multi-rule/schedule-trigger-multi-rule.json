@@ -1,0 +1,245 @@
+{
+  "name": "Schedule Trigger: weekday and monthly rules in one trigger",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Two schedules in one trigger, and which one fired\n\nWeekdays And Monthly has two Trigger Rules (Add Rule):\n1. Weeks: every week on Monday to Friday at 9am, minute 0.\n2. Months: every month on day 1 at 8am, minute 0.\n\nThe trigger output does not say which rule fired, so Which Rule Fired? (Switch) checks the Hour field (\"09\" or \"08\"). A manual test run at another hour goes to the Manual Test output.\n\n**Setup:** set workflow Settings > Timezone, replace the three Edit Fields nodes with your steps, then publish.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 480,
+        "width": 520,
+        "color": 7
+      },
+      "id": "07c736a8-4d0f-4e0c-8c3f-4ca57e46ec10",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            },
+            {
+              "field": "months",
+              "triggerAtDayOfMonth": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "ad819536-079f-4f91-b970-4cbf5340fdf3",
+      "name": "Weekdays And Monthly",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "66fe1a5b-22d5-4c25-a8d9-b45942b27e9e",
+                    "leftValue": "={{ $json.Hour }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "09"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Weekday 9 AM"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "797ce6ee-984e-4bad-8e64-d7517d74ec73",
+                    "leftValue": "={{ $json.Hour }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "08"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Monthly 8 AM"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Manual Test",
+          "ignoreCase": true
+        }
+      },
+      "id": "5f96e253-2a99-4fc2-9c79-8d9ff34cecc2",
+      "name": "Which Rule Fired?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9588de47-e3fb-4002-9f79-cad21d724819",
+              "name": "job",
+              "value": "weekday check",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "d7c3c5da-195a-4451-aa50-3b0ed15e3c2b",
+      "name": "Daily Tasks",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        520,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "049317f8-e6b8-440a-b2a4-8936df9dd051",
+              "name": "job",
+              "value": "monthly report",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "6b0b0377-3615-44df-816c-e01a1d42f32d",
+      "name": "Monthly Tasks",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f2c73157-a14c-4ce8-9d9c-2a3931236dae",
+              "name": "job",
+              "value": "manual test run",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "b934c56b-0edf-4395-a183-8ed22a52e37c",
+      "name": "Test Run",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        520,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Weekdays And Monthly": {
+      "main": [
+        [
+          {
+            "node": "Which Rule Fired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which Rule Fired?": {
+      "main": [
+        [
+          {
+            "node": "Daily Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Monthly Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Test Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

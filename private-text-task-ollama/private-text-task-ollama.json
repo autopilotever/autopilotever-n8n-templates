@@ -1,0 +1,168 @@
+{
+  "name": "Private text task with Ollama: summarize and tag a note locally",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Private text task with Ollama (no tools needed)\n\n**Setup (about 10 minutes)**\n1. **Sample Note** holds a made-up customer note. Replace it with your trigger (form, email, sheet).\n2. **Ollama Chat Model**: same Ollama credential as the agent template. Any pulled model works here, tool calling is not needed for a single prompt.\n3. **Summarize Note** (Basic LLM Chain) returns a 2 sentence summary and a category. Context Length is left at Ollama's own default because the input is short.\n4. **Clean Output** keeps the text only. Add your next step after it (Google Sheets, Slack).\n\nSub-node expressions always use the first item, so keep item-specific text in the chain prompt.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 600,
+        "color": 7
+      },
+      "id": "dfc7b9dc-151b-4dda-8f4d-3577f83fe872",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        -560
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "3d874c69-857f-4915-87bd-fae21d5a875f",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d0b32fcd-a2c2-417f-a95f-14a572cfd408",
+              "name": "note",
+              "value": "Customer called about invoice 1042. Charged twice for the March service visit, wants one charge refunded before Friday. Otherwise happy with the technician.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e879231c-fecb-460b-a4f0-aeca1218aece",
+      "name": "Sample Note",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Summarize this customer note in 2 sentences, then on a new line write Category: and one of Billing, Scheduling, Complaint, Other.\n\nNote:\n{{ $json.note }}",
+        "batching": {}
+      },
+      "id": "b81d5e25-19fa-4135-9864-5554af4f9056",
+      "name": "Summarize Note",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": "qwen3:8b",
+        "options": {}
+      },
+      "id": "7dd6e5aa-9807-4ad3-a5e5-4876e6aad1b7",
+      "name": "Ollama Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        440,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fc6a43a7-c880-42dd-bd63-546d2d602e65",
+              "name": "summary",
+              "value": "={{ $json.text.trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "30d8eee7-14e3-4242-a895-921f796aae22",
+              "name": "note",
+              "value": "={{ $('Sample Note').item.json.note }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "411c79c9-7f56-4119-af09-ffc5f732cc4c",
+      "name": "Clean Output",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        760,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Sample Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Note": {
+      "main": [
+        [
+          {
+            "node": "Summarize Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Summarize Note",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize Note": {
+      "main": [
+        [
+          {
+            "node": "Clean Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

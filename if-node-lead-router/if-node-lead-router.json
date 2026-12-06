@@ -1,0 +1,262 @@
+{
+  "name": "IF node: route leads by budget and service",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Route leads with the IF node\n\n**Setup (about 5 minutes)**\n1. Lead Settings: set your minimum budget and the service you sell.\n2. Replace Sample Leads with your real trigger. Keep the fields budget and service or change them in Hot Lead?.\n3. Replace Mark Hot and Mark Nurture with your actions (Slack alert, CRM update, email).\n\n**How it works:** Hot Lead? has two conditions joined with AND: budget is greater than or equal to the minimum, and service equals your service. \"Convert types where required\" is ON, so a budget sent as text (\"5000\") is compared as a number. Ignore Case is on (Options), so \"Automation\" matches. A lead without a budget goes to the false branch. Back Together (Merge, Append) joins both branches for a final step.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 540,
+        "width": 520,
+        "color": 7
+      },
+      "id": "c7e293bc-61d7-4da3-a210-5c7577307ba8",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -380
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9328494b-189e-4cb5-9c32-8cad7397efa6",
+      "name": "Run Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "87cd7734-497e-4594-b07c-24418d500805",
+              "name": "minBudget",
+              "value": 3000,
+              "type": "number"
+            },
+            {
+              "id": "cfcb7df2-9a67-48c6-acc4-0c555d07be43",
+              "name": "service",
+              "value": "automation",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3cc71bf-0b4d-4b0e-b617-eba781dbceef",
+      "name": "Lead Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 5 sample leads. Replace this node with your Webhook, Form Trigger or CRM trigger.\nreturn [\n  { name: 'Ana', budget: 8000, service: 'automation' },\n  { name: 'Ben', budget: 1200, service: 'automation' },\n  { name: 'Cleo', budget: '5000', service: 'automation' },  // budget arrives as text, like most form tools send it\n  { name: 'Dev', service: 'automation' },                     // no budget given\n  { name: 'Eva', budget: 6000, service: 'Automation' },       // different letter case\n].map(json => ({ json }));"
+      },
+      "id": "23a6ce3b-bc8c-4dfd-a7c5-07e9d4ea6958",
+      "name": "Sample Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b0e4b1ed-958c-4c4b-b2bb-a6522fdd5dd1",
+              "leftValue": "={{ $json.budget }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": "={{ $('Lead Settings').first().json.minBudget }}"
+            },
+            {
+              "id": "e9779d78-94f7-4a55-8a91-4915dbdc26df",
+              "leftValue": "={{ $json.service }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "={{ $('Lead Settings').first().json.service }}"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        },
+        "looseTypeValidation": true
+      },
+      "id": "653d3719-3a8a-437a-828b-8e654b6e6401",
+      "name": "Hot Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8ec2e9cf-e7b6-4dfd-9d28-5f7b319807da",
+              "name": "stage",
+              "value": "hot",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "98ef8540-c65e-4933-96e5-cb3ebe2b5268",
+      "name": "Mark Hot",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        900,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bc1286ff-c175-4272-ab4e-fbe849124941",
+              "name": "stage",
+              "value": "nurture",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "5ea24cd5-7a07-44c5-b7fc-2e26f7d7c767",
+      "name": "Mark Nurture",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        900,
+        120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "4c0af26d-9fe3-4acb-a09a-c58f733e10c0",
+      "name": "Back Together",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1140,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run Workflow": {
+      "main": [
+        [
+          {
+            "node": "Lead Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Settings": {
+      "main": [
+        [
+          {
+            "node": "Sample Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Leads": {
+      "main": [
+        [
+          {
+            "node": "Hot Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot Lead?": {
+      "main": [
+        [
+          {
+            "node": "Mark Hot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Nurture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Hot": {
+      "main": [
+        [
+          {
+            "node": "Back Together",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Nurture": {
+      "main": [
+        [
+          {
+            "node": "Back Together",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

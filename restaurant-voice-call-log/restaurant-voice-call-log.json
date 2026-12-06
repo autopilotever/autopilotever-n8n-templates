@@ -1,0 +1,393 @@
+{
+  "name": "Restaurant voice agent: log calls to Google Sheets and alert the manager",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Restaurant voice agent: call log and manager alert\n\n**Setup (about 20 minutes)**\n1. Publish and copy the **production URL** of **Call Events**. Paste it as the agent webhook URL in your voice platform (written for Retell AI; other platforms send different fields). It answers at once, the platform waits 10 seconds at most.\n2. **Only Analyzed Calls** keeps the call_analyzed event (the one with call_analysis).\n3. **Skip Repeated Calls** drops a call_id it has already seen: webhooks can be retried.\n4. **Map Call Fields**: wants_human is YOUR OWN post-call analysis field. Create it in the agent or change the expression. Check every field against a real payload in Executions.\n5. **Log Call**: sheet headers Date, Call ID, Caller, Wants Human, Analysis, Transcript.\n6. **Alert Manager**: Slack credential and channel (default #front-of-house).\n\n**Security:** Has Signature Header? only checks that x-retell-signature exists, it does not verify it. Keep the webhook path secret.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 620,
+        "width": 580,
+        "color": 7
+      },
+      "id": "48eb1917-9f32-41e2-8660-8a9906329dc8",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -700
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "restaurant-call-events",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "0db793ac-3735-43a6-b730-2f898fa45310",
+      "name": "Call Events",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "993e5036-ed95-4e26-a073-e4d28bdefc09"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b510a405-7751-4a26-8b88-e8280b4b7d90",
+              "leftValue": "={{ $json.headers['x-retell-signature'] }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "04651478-304b-4915-a94b-4bc70276aca7",
+      "name": "Has Signature Header?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "8cf06104-a3e1-43fd-9ca4-a38bb0071642",
+              "leftValue": "={{ $json.body.event }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "call_analyzed"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "d8e37595-e2e4-4e33-b545-dd20c34db494",
+      "name": "Only Analyzed Calls",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $json.body.call.call_id }}",
+        "options": {}
+      },
+      "id": "721eea08-30c3-4de2-b335-c7967d4b03e8",
+      "name": "Skip Repeated Calls",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        660,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9594c8a0-9fdd-4dea-a1f9-47ace9a1ec90",
+              "name": "Date",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+              "type": "string"
+            },
+            {
+              "id": "9eedb95d-1b42-4423-9228-8d30e53c23b5",
+              "name": "Call ID",
+              "value": "={{ $json.body.call.call_id }}",
+              "type": "string"
+            },
+            {
+              "id": "5c8dc8dd-d097-4aaf-939e-c4dab9cd4650",
+              "name": "Caller",
+              "value": "={{ $json.body.call.from_number || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "ba1eb605-ca9a-4f1a-841c-347472c73553",
+              "name": "Wants Human",
+              "value": "={{ $json.body.call.call_analysis?.custom_analysis_data?.wants_human === true }}",
+              "type": "boolean"
+            },
+            {
+              "id": "227d6e70-6cfd-4531-9de3-ef771ef288ab",
+              "name": "Analysis",
+              "value": "={{ JSON.stringify($json.body.call.call_analysis || {}) }}",
+              "type": "string"
+            },
+            {
+              "id": "884d908b-5684-4c15-bc9c-ad8f700610cc",
+              "name": "Transcript",
+              "value": "={{ ($json.body.call.transcript || \"\").slice(0, 45000) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b216e27e-14a4-496e-826b-098b86c83180",
+      "name": "Map Call Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "d7fa35b7-1037-4a8e-bf91-3f57b7c4ea8c",
+      "name": "Log Call",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "a96dfb3d-8b83-4894-ad1e-35ce163811f6",
+              "leftValue": "={{ $('Map Call Fields').item.json['Wants Human'] }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "1c028104-ed9f-442b-af54-45395b0a7268",
+      "name": "Wants a Human?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1320,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#front-of-house",
+          "mode": "name"
+        },
+        "text": "=A caller asked for a person: {{ $('Map Call Fields').item.json.Caller }}\nCall ID: {{ $('Map Call Fields').item.json['Call ID'] }}\nPlease call back.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "f8e1b679-8382-4dbf-8f6d-de5409cf0b53",
+      "name": "Alert Manager",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1560,
+        -200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "bf2e3875-b225-48c5-8ff4-4b7b593f4904",
+      "name": "No Alert Needed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b5023276-43ca-438e-a2e7-056b0352b1c2",
+      "name": "Ignore Request",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        440,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Call Events": {
+      "main": [
+        [
+          {
+            "node": "Has Signature Header?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Signature Header?": {
+      "main": [
+        [
+          {
+            "node": "Only Analyzed Calls",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only Analyzed Calls": {
+      "main": [
+        [
+          {
+            "node": "Skip Repeated Calls",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Repeated Calls": {
+      "main": [
+        [
+          {
+            "node": "Map Call Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Call Fields": {
+      "main": [
+        [
+          {
+            "node": "Log Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Call": {
+      "main": [
+        [
+          {
+            "node": "Wants a Human?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wants a Human?": {
+      "main": [
+        [
+          {
+            "node": "Alert Manager",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Alert Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

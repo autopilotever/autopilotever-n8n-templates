@@ -1,0 +1,223 @@
+{
+  "name": "Signed webhook with Raw Body (HMAC)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Signed webhook with Raw Body (HMAC SHA256)\n\n**Setup (about 10 minutes)**\n1. **Signed Webhook**: Options > **Raw Body** is on, so the exact bytes the sender signed are kept as a binary file in the field `data`. Respond = Using Respond to Webhook node.\n2. **Compute Signature** (Crypto node, Hmac, SHA256, Binary File on, Encoding HEX): create a Crypto credential and paste the signing secret your sender gave you into **Hmac Secret**.\n3. **Signature Valid?** compares the result with the `x-signature` header. Change the header name to the one your sender uses. If the sender adds a prefix such as `sha256=`, strip it in the expression. Some senders sign `timestamp.body` instead of the body alone: check their docs.\n4. **Event Fields**: n8n still parses a JSON body into `$json.body` next to the raw bytes, so the next steps read the event from there. The Crypto node does not pass the binary file on.\n5. Wrong or missing signature: **Reject 401**, nothing else runs.\n\nNever sign or compare a re-serialised JSON body: key order and spaces change the hash.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 500,
+        "color": 7
+      },
+      "id": "b6cdfd49-562b-4f01-9042-c212bd2d3e91",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "signed-events",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "541506ab-d19a-4501-b2ff-72fdbcfd1761",
+      "name": "Signed Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "91ff053e-2cc5-4224-a591-563db8ae06de"
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "type": "SHA256",
+        "dataPropertyName": "expected_signature",
+        "encoding": "hex"
+      },
+      "id": "ddde0a9e-9548-470f-854c-75dd341b9ee1",
+      "name": "Compute Signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "0ad050c2-db98-4d0e-b576-3e54854f378d",
+              "leftValue": "={{ $json.expected_signature }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "={{ $json.headers['x-signature'] }}"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      },
+      "id": "e6d8169e-4b57-41ce-8fda-b79697c78a34",
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b80a6601-4c13-4e06-8e27-da0e57b08166",
+              "name": "event_id",
+              "value": "={{ $json.body.event_id ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "dbf378ed-ae96-4b4a-8415-2d442796b103",
+              "name": "event_type",
+              "value": "={{ $json.body.type ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "94256b98-d996-4183-9303-7c5df496e506",
+              "name": "payload",
+              "value": "={{ $json.body }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c34c2ea6-6598-4672-b305-c4fd28c324c7",
+      "name": "Event Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        680,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"received\": true } }}",
+        "options": {}
+      },
+      "id": "0ba94d0d-fb7d-4f69-a936-5198f1938945",
+      "name": "Accept 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        900,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"error\": \"invalid signature\" } }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "de5fac8b-2aee-4b4c-80d6-b77c1840051a",
+      "name": "Reject 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        680,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Signed Webhook": {
+      "main": [
+        [
+          {
+            "node": "Compute Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Signature": {
+      "main": [
+        [
+          {
+            "node": "Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Event Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event Fields": {
+      "main": [
+        [
+          {
+            "node": "Accept 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

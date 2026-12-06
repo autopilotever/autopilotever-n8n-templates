@@ -1,0 +1,233 @@
+{
+  "name": "Secure lead intake (Webhook node)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Secure lead intake (Webhook node)\n\n**Setup (about 10 minutes)**\n1. **Lead Webhook**: Authentication is **Header Auth**. Create a Header Auth credential with a header name your sender can set (for example `X-Api-Key`) and a long random value. Requests without the right header never start the workflow.\n2. Respond is **Immediately**: the sender gets a 200 at once, the rest runs after that.\n3. Use the **Test URL** (`/webhook-test/...`) while you click Execute workflow, then **Publish** and give your sender the **Production URL** (`/webhook/...`).\n4. **Has Required Fields?** checks `body.email` and `body.name`. The sender's JSON lands under `$json.body`, query string under `$json.query`, headers under `$json.headers`.\n5. **Add to Sheet**: connect Google Sheets, pick your sheet. Columns: name, email, company, message, source, received_at.\n\nTest with:\n`curl -X POST <test URL> -H \"X-Api-Key: <value>\" -H \"Content-Type: application/json\" -d '{\"name\":\"Test Lead\",\"email\":\"Test@Example.com\"}'`\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 500,
+        "color": 7
+      },
+      "id": "0ed7c1b9-cc05-40e6-b2ff-5d1f0a710d01",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "a8e3eaba-de15-43da-924b-298e8aced8bf",
+      "name": "Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "f85522c7-4372-4b6a-bd6c-5d2449bc7ed5"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6688c1bb-edcd-4e95-9a3b-40cfb58242a6",
+              "leftValue": "={{ $json.body.email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "94d032ac-81e8-43eb-9db3-78626f5ccfeb",
+              "leftValue": "={{ $json.body.name }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      },
+      "id": "f65289e1-7569-4a25-b2f8-d5de6a707925",
+      "name": "Has Required Fields?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1b578775-331c-4b57-afed-fac2b784f42b",
+              "name": "name",
+              "value": "={{ $json.body.name.trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "8edb9847-e5d0-4dac-9ace-0053ac6cccfd",
+              "name": "email",
+              "value": "={{ $json.body.email.trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "222ef458-fadf-4181-8ae1-10ea5478d860",
+              "name": "company",
+              "value": "={{ $json.body.company ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "c17d6683-3583-4584-adc4-b1e8aa070232",
+              "name": "message",
+              "value": "={{ $json.body.message ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "cfd74e4c-a287-43c3-8065-74640a967a3b",
+              "name": "source",
+              "value": "={{ $json.query.source ?? 'webhook' }}",
+              "type": "string"
+            },
+            {
+              "id": "ce72289f-0b98-4e8b-9437-29b55471961a",
+              "name": "received_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "42c93245-d19a-4883-bc55-9cf42ede633f",
+      "name": "Clean Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        460,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "e1a08b27-94ab-4bf2-8d8c-93f1d7c99138",
+      "name": "Add to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        700,
+        -100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e0604655-a3d2-4b49-82f5-fefa59860860",
+      "name": "Rejected",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        460,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Has Required Fields?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Required Fields?": {
+      "main": [
+        [
+          {
+            "node": "Clean Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Lead": {
+      "main": [
+        [
+          {
+            "node": "Add to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

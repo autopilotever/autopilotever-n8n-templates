@@ -1,0 +1,409 @@
+{
+  "name": "Claude ticket router: classify with the Anthropic node and route",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Claude ticket router (n8n + Anthropic node)\n\n**Setup (about 10 minutes)**\n1. Open **Ask Claude** and create an **Anthropic** credential: paste an API key from the Anthropic Console (Settings > API Keys). Base URL stays https://api.anthropic.com unless you use a proxy.\n2. Pick a model in **Model** (the list loads from your account). Claude Sonnet 5 is only the starting value.\n3. Publish the workflow and POST JSON like `{\"subject\": \"...\", \"message\": \"...\"}` to the production URL of **Incoming Ticket**.\n4. Replace the three Edit Fields nodes after **Route by Category** with your real actions (help desk, Slack, email).\n\n**How it works:** Claude must answer with JSON only (category, urgency, summary). **Parse Claude Reply** reads it and falls back to category \"other\" if the reply is not valid JSON, so a bad answer never breaks the route. Every request costs tokens: keep the system message short.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 560,
+        "color": 7
+      },
+      "id": "b9b8731e-3058-4217-bd0d-731d410eb4b9",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "claude-ticket",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "2f8c8848-6e20-49ab-8a99-81f2b9eb5451",
+      "name": "Incoming Ticket",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "8a00c566-e981-442a-bc48-7ed6686ad024"
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "claude-sonnet-5",
+          "mode": "list",
+          "cachedResultName": "Claude Sonnet 5"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Subject: {{ $json.body.subject }}\n\nMessage: {{ $json.body.message }}",
+              "role": "user"
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {
+          "system": "You sort customer support tickets. Reply with JSON only, no other text: {\"category\": \"billing\" | \"technical\" | \"sales\" | \"other\", \"urgency\": \"high\" | \"normal\", \"summary\": \"one sentence\"}",
+          "includeMergedResponse": true
+        }
+      },
+      "id": "bd43b3a4-2dc0-4245-92a3-4a7e4c34973d",
+      "name": "Ask Claude",
+      "type": "@n8n/n8n-nodes-langchain.anthropic",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Claude answers with text. Read the JSON it was asked for; fall back to 'other' if it is not valid JSON.\nconst ticket = $('Incoming Ticket').first().json.body || {};\nconst out = [];\nfor (const item of $input.all()) {\n  let parsed = {};\n  // Simplified output: content (array of parts) and merged_response (all text parts, Options > Include Merged Response)\n  const text = item.json.merged_response || (item.json.content || []).map(p => p.text || '').join('');\n  try { parsed = JSON.parse(text.replace(/^```(json)?|```$/g, '').trim()); } catch (e) { parsed = {}; }\n  out.push({ json: {\n    subject: ticket.subject || '',\n    category: ['billing', 'technical', 'sales'].includes(parsed.category) ? parsed.category : 'other',\n    urgency: parsed.urgency === 'high' ? 'high' : 'normal',\n    summary: parsed.summary || '',\n  } });\n}\nreturn out;"
+      },
+      "id": "462437e1-b851-41f4-8d76-a52314f32709",
+      "name": "Parse Claude Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "d42e4f02-74f1-438a-bb5e-1e055858b3eb",
+                    "leftValue": "={{ $json.category }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "billing"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Billing"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "80e1a199-5ae1-4f7b-ac86-f77b3e4c67da",
+                    "leftValue": "={{ $json.category }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "technical"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Technical"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a83bdaad-0837-469a-84fa-a0a289659304",
+                    "leftValue": "={{ $json.category }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "sales"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Sales"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Other",
+          "ignoreCase": true
+        }
+      },
+      "id": "7ba590f4-c218-4131-864b-f01277f53942",
+      "name": "Route by Category",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7211824a-b52b-435a-8b1d-e6ea560bf24b",
+              "name": "queue",
+              "value": "billing",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "345a7efd-f5c9-4bce-a6fe-e634c824ee32",
+      "name": "Billing Queue",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1060,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b7349cab-2605-419a-9b3c-d863da79530b",
+              "name": "queue",
+              "value": "technical",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "3244b23a-9fe0-40cb-ad6f-f9078a30f4f2",
+      "name": "Technical Queue",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1060,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "82f0520c-9071-4feb-b265-daa5e678a976",
+              "name": "queue",
+              "value": "sales",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "27de6d75-1b13-4f72-a756-73c14ba2eb66",
+      "name": "Sales Queue",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1060,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "af1b8130-35ad-44c6-bf94-b5d05d35b561",
+              "name": "queue",
+              "value": "triage",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "baef6a75-8def-43d8-850e-0ce11b61f1b6",
+      "name": "Needs a Human",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1060,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"queue\": $json.queue, \"category\": $json.category, \"urgency\": $json.urgency, \"summary\": $json.summary } }}",
+        "options": {}
+      },
+      "id": "d7d7268f-eaad-4c59-af7c-5e7e45bf439d",
+      "name": "Reply to Sender",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Incoming Ticket": {
+      "main": [
+        [
+          {
+            "node": "Ask Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Claude": {
+      "main": [
+        [
+          {
+            "node": "Parse Claude Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Claude Reply": {
+      "main": [
+        [
+          {
+            "node": "Route by Category",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Category": {
+      "main": [
+        [
+          {
+            "node": "Billing Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Technical Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sales Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs a Human",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Billing Queue": {
+      "main": [
+        [
+          {
+            "node": "Reply to Sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Technical Queue": {
+      "main": [
+        [
+          {
+            "node": "Reply to Sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sales Queue": {
+      "main": [
+        [
+          {
+            "node": "Reply to Sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs a Human": {
+      "main": [
+        [
+          {
+            "node": "Reply to Sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

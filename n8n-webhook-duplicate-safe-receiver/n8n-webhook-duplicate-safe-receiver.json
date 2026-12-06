@@ -1,0 +1,166 @@
+{
+  "name": "Duplicate-safe webhook receiver",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Duplicate-safe webhook receiver\n\nMany senders retry the same event when they do not get a fast 2xx. This workflow handles each event ID once.\n\n**Setup (about 5 minutes)**\n1. **Event Webhook**: Header Auth credential (header name + long random value), Respond = Immediately so the sender gets its 200 at once and stops retrying.\n2. **Skip Seen Events** (Remove Duplicates, Remove Items Processed in Previous Executions, Value Is New): the value to dedupe on is `body.event_id`. Change it to the ID field your sender uses. History Size keeps the last 10,000 IDs.\n3. Seen IDs are only stored from runs of the published workflow and from your manual test runs separately, so test with the Production URL to see the effect.\n4. **Log Event**: connect Google Sheets and pick your sheet, or swap it for your real step.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 500,
+        "color": 7
+      },
+      "id": "0d358967-3af9-4559-97a3-af15bb5262c3",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "events",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "e68939ca-7334-4604-b8d0-e4ff32c9a09e",
+      "name": "Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "f1a8daa9-bdc3-456a-9ec2-5235609cdf7d"
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.body.event_id }}",
+        "options": {}
+      },
+      "id": "33a93f40-87fc-46e5-bdee-18b75eb177a6",
+      "name": "Skip Seen Events",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9f68b2db-1d43-4d6e-b78b-beeae0475955",
+              "name": "event_id",
+              "value": "={{ $json.body.event_id }}",
+              "type": "string"
+            },
+            {
+              "id": "cf49bacd-b76a-4f5a-bf98-4ac6f415dbbd",
+              "name": "event_type",
+              "value": "={{ $json.body.type ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "3673a345-100b-40e5-834a-8f7c066fcad7",
+              "name": "received_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c01a6a0a-cb3a-4a12-a97e-c19cfee59afc",
+      "name": "Event Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "b05ac41a-bcc9-4c71-ae13-1f6c3c6e5516",
+      "name": "Log Event",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Event Webhook": {
+      "main": [
+        [
+          {
+            "node": "Skip Seen Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Seen Events": {
+      "main": [
+        [
+          {
+            "node": "Event Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event Fields": {
+      "main": [
+        [
+          {
+            "node": "Log Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,393 @@
+{
+  "name": "Quote request form: two page n8n form to Google Sheets with a team email",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Quote request form (n8n Form Trigger, two pages)\n\n**Setup (about 15 minutes)**\n1. **Quote Request Form**: edit the services, budget ranges and title. The path is `quote-request`, so the production URL ends in `/form/quote-request` (the test URL in `/form-test/...`). n8n attribution is off, Ignore Bots is on.\n2. Every field has a **Field Name** (name, email, service, budget, details, photos, source), so later nodes read clean keys such as `{{ $json.email }}`.\n3. **Photos** accepts .jpg, .jpeg, .png and .pdf. That only filters the file picker in the browser, it is not a security check.\n4. **source** is a Hidden Field. Add `?source=google-ads` to the production URL to fill it.\n5. **Timeline Page** is page 2. Later nodes read page 1 with `$('Quote Request Form')`.\n6. **Save Quote Request**: Google Sheet tab **Quotes** with headers in row 1: submitted_at, name, email, service, budget, details, timeline, start_date, photo_files, source.\n7. **Notify Team**: Gmail credential and your own inbox. **Thank You Page** ends the form.\n\nPublish before you share the production URL. Production runs show under Executions only.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 720,
+        "width": 640,
+        "color": 7
+      },
+      "id": "6ff8fe7e-3cf0-49ed-b66c-e9ee2574bab9",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Request a quote",
+        "formDescription": "Tell us about your project. We reply with a quote within two business days.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "fieldName": "name",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "Jordan Smith"
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true,
+              "placeholder": "name@example.com"
+            },
+            {
+              "fieldLabel": "Service",
+              "fieldName": "service",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Kitchen remodel"
+                  },
+                  {
+                    "option": "Bathroom remodel"
+                  },
+                  {
+                    "option": "Flooring"
+                  },
+                  {
+                    "option": "Painting"
+                  },
+                  {
+                    "option": "Other"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Budget",
+              "fieldName": "budget",
+              "fieldType": "radio",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Under $5,000"
+                  },
+                  {
+                    "option": "$5,000 to $15,000"
+                  },
+                  {
+                    "option": "$15,000 to $40,000"
+                  },
+                  {
+                    "option": "Over $40,000"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Project details",
+              "fieldName": "details",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "placeholder": "Room size, what you want changed, access notes"
+            },
+            {
+              "fieldLabel": "Photos (optional)",
+              "fieldName": "photos",
+              "fieldType": "file",
+              "requiredField": false,
+              "multipleFiles": true,
+              "acceptFileTypes": ".jpg,.jpeg,.png,.pdf"
+            },
+            {
+              "fieldType": "hiddenField",
+              "fieldName": "source",
+              "fieldValue": "website"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Next",
+          "path": "quote-request",
+          "ignoreBots": true
+        }
+      },
+      "id": "dae5dcef-7a45-4f71-ba98-07bcedb8d233",
+      "name": "Quote Request Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "6a1111f2-d789-4d86-96f2-3841511d1279"
+    },
+    {
+      "parameters": {
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "When do you want to start?",
+              "fieldName": "timeline",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "As soon as possible"
+                  },
+                  {
+                    "option": "Within 1 month"
+                  },
+                  {
+                    "option": "1 to 3 months"
+                  },
+                  {
+                    "option": "Just planning"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Preferred start date",
+              "fieldName": "start_date",
+              "fieldType": "date",
+              "requiredField": false
+            }
+          ]
+        },
+        "options": {
+          "formTitle": "Almost done",
+          "buttonLabel": "Send request"
+        }
+      },
+      "id": "99703b1e-8818-40c0-bca9-e8001d19397e",
+      "name": "Timeline Page",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        100
+      ],
+      "webhookId": "6518e9f8-2dba-4952-8039-36617ad0826a"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1177ae8-7db5-4551-982e-a170159e2154",
+              "name": "submitted_at",
+              "value": "={{ $('Quote Request Form').item.json.submittedAt }}",
+              "type": "string"
+            },
+            {
+              "id": "d054b82e-2b42-46be-a6a2-b96d1b69a705",
+              "name": "name",
+              "value": "={{ $('Quote Request Form').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "93b3cf27-7b0f-4bf5-8a0d-7b03f7510b4a",
+              "name": "email",
+              "value": "={{ $('Quote Request Form').item.json.email.toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "02df41d6-fdbe-46e1-8388-9c14388abdc1",
+              "name": "service",
+              "value": "={{ $('Quote Request Form').item.json.service }}",
+              "type": "string"
+            },
+            {
+              "id": "f17935f3-afd0-4eac-b0fd-a57e0f61939d",
+              "name": "budget",
+              "value": "={{ $('Quote Request Form').item.json.budget }}",
+              "type": "string"
+            },
+            {
+              "id": "8867ec24-c0c4-4207-83c0-6da72cb3f089",
+              "name": "details",
+              "value": "={{ $('Quote Request Form').item.json.details }}",
+              "type": "string"
+            },
+            {
+              "id": "bed506c6-1f51-42ed-b845-c9ab343a8c3f",
+              "name": "timeline",
+              "value": "={{ $json.timeline }}",
+              "type": "string"
+            },
+            {
+              "id": "9be3b5bc-eb94-4ff4-b602-fa4a448f8e8e",
+              "name": "start_date",
+              "value": "={{ $json.start_date || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "0f5f62d7-5b06-492f-9970-fadd26983960",
+              "name": "photo_files",
+              "value": "={{ ($('Quote Request Form').item.json.photos || []).map(f => f.filename).join(', ') }}",
+              "type": "string"
+            },
+            {
+              "id": "3cc44c08-a595-403d-9296-b3e35ab1b5f8",
+              "name": "source",
+              "value": "={{ $('Quote Request Form').item.json.source || 'website' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a3c87db1-a2f5-4074-930e-37401ac65a36",
+      "name": "Quote Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "dbf96fae-9188-446c-b3cb-39cc2bcfd4dd",
+      "name": "Save Quote Request",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "you@example.com",
+        "subject": "=New quote request: {{ $('Quote Request').item.json.service }} ({{ $('Quote Request').item.json.budget }})",
+        "emailType": "text",
+        "message": "=Name: {{ $('Quote Request').item.json.name }}\nEmail: {{ $('Quote Request').item.json.email }}\nService: {{ $('Quote Request').item.json.service }}\nBudget: {{ $('Quote Request').item.json.budget }}\nTimeline: {{ $('Quote Request').item.json.timeline }} {{ $('Quote Request').item.json.start_date }}\nPhotos: {{ $('Quote Request').item.json.photo_files || 'none' }}\n\n{{ $('Quote Request').item.json.details }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "38b8ac8a-2fc4-46b3-8cfa-c8d8841a686f",
+      "name": "Notify Team",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        100
+      ],
+      "webhookId": "b9a9c2e6-144a-4a58-89ce-91f288f44e14"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "Thank you",
+        "completionMessage": "We have your request and will reply by email within two business days.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7eb307e4-fbb6-4f46-b0e1-4df576ba3daa",
+      "name": "Thank You Page",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1200,
+        100
+      ],
+      "webhookId": "7b40243d-007b-4f35-9dc3-2167af6740df"
+    }
+  ],
+  "connections": {
+    "Quote Request Form": {
+      "main": [
+        [
+          {
+            "node": "Timeline Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Timeline Page": {
+      "main": [
+        [
+          {
+            "node": "Quote Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Request": {
+      "main": [
+        [
+          {
+            "node": "Save Quote Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Quote Request": {
+      "main": [
+        [
+          {
+            "node": "Notify Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Team": {
+      "main": [
+        [
+          {
+            "node": "Thank You Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

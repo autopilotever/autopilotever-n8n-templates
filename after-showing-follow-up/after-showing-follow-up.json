@@ -1,0 +1,219 @@
+{
+  "name": "Real estate after-showing follow-up: feedback email 2 hours after each showing",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## After-showing follow-up (real estate)\n\n**Setup (about 10 minutes)**\n1. Uses the **Showings** tab from the booking template (request_id, address, buyer_email, start, end, status, followup_sent).\n2. **Every Hour** checks the sheet. **Due for Follow-up** keeps rows with status booked, an end time more than 2 hours ago (and less than 7 days ago) and an empty followup_sent. Store start/end WITH an offset (e.g. -05:00): a time without one is read in the workflow time zone.\n3. **Ask for Feedback**: Gmail credential, attribution off. Edit the text.\n4. **Mark Follow-up Sent** writes the time into followup_sent (matched on request_id), so nobody gets the email twice. Do not remove it.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 640,
+        "color": 7
+      },
+      "id": "70059fc7-f141-49b7-aad9-4efe7fa0c296",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "19069196-84de-47db-9085-6dc0406f1a72",
+      "name": "Every Hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "booked"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8fab6c76-8e1b-4a8d-a584-1a40625acc8f",
+      "name": "Read Booked Showings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep showings that ended 2 h to 7 days ago, are booked, and had no follow-up yet.\nconst now = DateTime.now();\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json;\n  if (String(r.status || '').toLowerCase() !== 'booked') continue;\n  if (String(r.followup_sent || '').trim() !== '') continue;\n  const end = DateTime.fromISO(String(r.end || ''), { setZone: true });\n  if (!end.isValid) continue;\n  const hours = now.diff(end, 'hours').hours;\n  if (hours >= 2 && hours <= 24 * 7) out.push({ json: r });\n}\nreturn out;"
+      },
+      "id": "8c8259f5-1b93-489a-a336-56fc8b94da33",
+      "name": "Due for Follow-up",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.buyer_email }}",
+        "subject": "=How was the showing at {{ $json.address }}?",
+        "emailType": "text",
+        "message": "=Hi,\n\nThanks for touring {{ $json.address }} today. What did you think? Reply with anything you liked or did not like, and whether you want to see it again or make an offer.\n\nTalk soon",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "199c5fef-16e6-4428-b4c4-be990c2e924a",
+      "name": "Ask for Feedback",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ],
+      "webhookId": "79782532-517d-44b8-b95a-525282a9f684"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_id": "={{ $('Due for Follow-up').item.json.request_id }}",
+            "followup_sent": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "request_id"
+          ],
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followup_sent",
+              "displayName": "followup_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f2b47fa5-3a56-4e1a-be89-8dd9d8b92d55",
+      "name": "Mark Follow-up Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every Hour": {
+      "main": [
+        [
+          {
+            "node": "Read Booked Showings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Booked Showings": {
+      "main": [
+        [
+          {
+            "node": "Due for Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Due for Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Ask for Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask for Feedback": {
+      "main": [
+        [
+          {
+            "node": "Mark Follow-up Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

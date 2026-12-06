@@ -1,0 +1,190 @@
+{
+  "name": "Switch node: round-robin leads (Expression mode)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Round-robin leads with the Switch node (Expression mode)\n\nAssign Rep is a Switch in Expression mode with Number of Outputs = 3. Output Index is an expression that must return a number from 0 to 2:\n`{{ $itemIndex % 3 }}`\nItem 0 goes to output 0, item 1 to output 1, item 2 to output 2, item 3 back to output 0.\n\n**Setup:** replace Sample Leads with your trigger and the three Edit Fields nodes with your CRM or Slack step. More reps? Raise Number of Outputs and change 3 in the expression.\n\nNote: $itemIndex restarts at 0 in every execution. For a rotation that continues across executions, store a counter (for example in a Data table).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 520,
+        "color": 7
+      },
+      "id": "d1c375a9-86e9-42dd-8678-ebaa064e6101",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -340
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "3770c3e5-8370-481a-ba74-6298e25805ff",
+      "name": "Run Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 7 sample leads. Replace with your trigger (Form Trigger, Webhook, CRM trigger).\nreturn ['Ana', 'Ben', 'Cleo', 'Dev', 'Eva', 'Finn', 'Gia'].map(name => ({ json: { name } }));"
+      },
+      "id": "87e9c52c-1ade-4e97-ad60-22840d4c4bf5",
+      "name": "Sample Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 3,
+        "output": "={{ $itemIndex % 3 }}"
+      },
+      "id": "68f41751-8987-4ed9-b049-791bc6c5fd63",
+      "name": "Assign Rep",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "41e38307-3feb-4376-8ff3-7f0117029b04",
+              "name": "rep",
+              "value": "Rep A",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "7911a78c-035d-46b1-b8c1-4a1e40e74c12",
+      "name": "Rep A",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        740,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d705c027-03c4-431b-8c1c-1bf221bafe96",
+              "name": "rep",
+              "value": "Rep B",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "c9538bcd-806b-42a4-bb83-e6f5df4b068f",
+      "name": "Rep B",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        740,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3b7b3c77-8324-4f0f-89ff-78110e1c06c9",
+              "name": "rep",
+              "value": "Rep C",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "88e1cb1e-a895-4f33-9aeb-61c9b352d326",
+      "name": "Rep C",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        740,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Run Workflow": {
+      "main": [
+        [
+          {
+            "node": "Sample Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Leads": {
+      "main": [
+        [
+          {
+            "node": "Assign Rep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Rep": {
+      "main": [
+        [
+          {
+            "node": "Rep A",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rep B",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rep C",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

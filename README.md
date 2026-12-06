@@ -1,6 +1,6 @@
 # AutopilotEver n8n Templates
 
-119 importable n8n workflow templates from the tutorials on [AutopilotEver](https://autopilotever.com), covering AI automation for small businesses and agencies.
+150 importable n8n workflow templates from the tutorials on [AutopilotEver](https://autopilotever.com), covering AI automation for small businesses and agencies.
 
 Each folder has the workflow JSON and a short README with a link to its setup guide. No credentials are included. Review and test every workflow with sample data before using it with real customers.
 
@@ -319,6 +319,82 @@ Each folder has the workflow JSON and a short README with a link to its setup gu
 ### [n8n vs CrewAI: Which One Should Run Your AI Agents?](https://autopilotever.com/n8n-vs-crewai/)
 
 - [Run a CrewAI crew from n8n: kickoff, poll the status, use the result](crewai-kickoff-and-poll/)
+
+### [n8n Webhook Node: Take In Requests Safely and Fix Silent Webhooks](https://autopilotever.com/n8n-webhook-node/)
+
+- [Secure lead intake (Webhook node)](n8n-webhook-secure-lead-intake/)
+- [Signed webhook with Raw Body (HMAC)](n8n-webhook-signed-raw-body/)
+- [Duplicate-safe webhook receiver](n8n-webhook-duplicate-safe-receiver/)
+
+### [n8n Ollama Node: Pick the Right One and Run a Local AI Agent](https://autopilotever.com/n8n-ollama-node/)
+
+- [Local AI agent with Ollama: chat, memory and a calculator tool](local-ollama-agent/)
+- [Private text task with Ollama: summarize and tag a note locally](private-text-task-ollama/)
+
+### [n8n Form Trigger Node: Build a Quote Form That Holds Up](https://autopilotever.com/n8n-form-trigger-node/)
+
+- [Quote request form: two page n8n form to Google Sheets with a team email](quote-request-form/)
+- [Form uploads to Google Drive: one item per file, any number of files](form-uploads-to-drive/)
+
+### [n8n Automation for Real Estate: From Showing Request to Booked Tour](https://autopilotever.com/n8n-automation-for-real-estate/)
+
+- [Real estate showing request: listing check, buyer agreement gate, calendar booking](showing-request-booking/)
+- [Real estate after-showing follow-up: feedback email 2 hours after each showing](after-showing-follow-up/)
+
+### [n8n HTTP Request Node: Call Any API Without the Usual Breakage](https://autopilotever.com/n8n-http-request-node/)
+
+- [Send leads to any API safely: JSON body, batching and an error branch](send-leads-to-api-safely/)
+- [Get every page from an API: HTTP Request pagination with a wrapped list](get-every-page/)
+
+### [Node RED vs n8n: Device Flows, Business Workflows and When to Run Both](https://autopilotever.com/node-red-vs-n8n/)
+
+- [Node-RED handoff: MQTT sensor reading to Slack alert and Google Sheets log](mqtt-alert-follow-up/)
+
+### [Travel Agency Automation: 3 Back-Office Workflows for Small Agencies](https://autopilotever.com/travel-agency-automation/)
+
+- [Travel agency: trip quote request form to Google Sheets with client and advisor emails](trip-request-intake/)
+- [Travel agency: booking confirmation, documents, balance and passport check drafts](trip-client-chaser/)
+- [Travel agency: chase suppliers for unconfirmed bookings, then alert the advisor](supplier-confirmation-chaser/)
+
+### [n8n Set Node: Reshape Every Item Before It Moves On](https://autopilotever.com/n8n-set-node/)
+
+- [Edit Fields (Set): clean and reshape an order](set-node-clean-reshape/)
+- [Edit Fields (Set): four errors on purpose](set-node-break-on-purpose/)
+
+### [n8n Claude: Three Ways to Connect Claude to Your Workflows](https://autopilotever.com/n8n-claude/)
+
+- [Claude ticket router: classify with the Anthropic node and route](claude-ticket-router/)
+- [Claude AI agent with an MCP tool (Anthropic Chat Model)](claude-agent-mcp/)
+
+### [n8n IF Node: Route Every Item to True or False, On Purpose](https://autopilotever.com/n8n-if-node/)
+
+- [IF node: route leads by budget and service](if-node-lead-router/)
+- [IF node: mixed AND and OR with two IF nodes](if-node-mixed-and-or/)
+
+### [AI Voice Agent for Restaurants: What It Costs and an n8n Table Check](https://autopilotever.com/ai-voice-agent-for-restaurants/)
+
+- [Restaurant voice agent: check table availability (custom function)](restaurant-voice-availability-check/)
+- [Restaurant voice agent: log calls to Google Sheets and alert the manager](restaurant-voice-call-log/)
+
+### [n8n Switch Node: Route Items Without Losing Any](https://autopilotever.com/n8n-switch-node/)
+
+- [Switch node: route support requests (Rules mode with fallback)](switch-node-support-router/)
+- [Switch node: round-robin leads (Expression mode)](switch-node-round-robin/)
+
+### [Gumloop vs n8n: Credits, Executions and Which One Fits Your Business](https://autopilotever.com/gumloop-vs-n8n/)
+
+- [Lead intake: AI qualify, log to Google Sheets, alert Slack on hot leads](lead-intake-ai-qualify/)
+
+### [Accounting Firm Automation for a Small Practice: Documents, Deadlines, Month-End](https://autopilotever.com/accounting-firm-automation/)
+
+- [Accounting firm: client document chaser with 3 nudges and a partner alert](client-document-chaser/)
+- [Accounting firm: deadline digest per preparer and month-end checklist](deadline-month-end-digest/)
+
+### [n8n Schedule Trigger: Set It Up So It Actually Runs](https://autopilotever.com/n8n-schedule-trigger/)
+
+- [Schedule Trigger: daily report at 9 AM](schedule-trigger-daily-report/)
+- [Schedule Trigger: weekday and monthly rules in one trigger](schedule-trigger-multi-rule/)
+- [Schedule Trigger: every 15 minutes in business hours (cron)](schedule-trigger-business-hours-cron/)
 
 ## License
 

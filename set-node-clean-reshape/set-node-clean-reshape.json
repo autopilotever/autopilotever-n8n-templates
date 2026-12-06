@@ -1,0 +1,170 @@
+{
+  "name": "Edit Fields (Set): clean and reshape an order",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Edit Fields (Set) node: clean and reshape an item\n\n1. **Sample Order** (Mode: JSON) makes one test item. Replace it with your trigger.\n2. **Reshape Order** (Mode: Manual Mapping) builds a NEW item: full name, price as a Number, tags as an Array, customer.city as a nested field (Support Dot Notation is on by default). Include Other Input Fields is off, so only these fields come out.\n3. **Drop Internal Note** keeps everything (Include Other Input Fields on, Input Fields to Include: All Except) and removes internal_note.\n\nRun it and compare the output of each node.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 440,
+        "width": 540,
+        "color": 7
+      },
+      "id": "f25061ae-9df9-46be-bd0f-eec9c29f4daf",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "5e1fbea4-ebea-4aac-922d-3c6482ce34ea",
+      "name": "Run Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"order_id\": \"A-1042\",\n  \"first_name\": \"Sam\",\n  \"last_name\": \"Lee\",\n  \"price\": \"24.50\",\n  \"tags\": \"vip, repeat\",\n  \"city\": \"Austin\",\n  \"internal_note\": \"do not show the customer\"\n}\n",
+        "options": {}
+      },
+      "id": "9837aa3e-9511-4285-b4ba-005f38e949ef",
+      "name": "Sample Order",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f9944e2b-4cd6-4fe0-949d-fce121c90cb7",
+              "name": "order_id",
+              "value": "={{ $json.order_id }}",
+              "type": "string"
+            },
+            {
+              "id": "cf1c6363-e8fe-4e1c-b6b2-882755be1c19",
+              "name": "full_name",
+              "value": "={{ $json.first_name }} {{ $json.last_name }}",
+              "type": "string"
+            },
+            {
+              "id": "e67010dd-e568-4482-a395-824c3deb96f5",
+              "name": "price",
+              "value": "={{ $json.price }}",
+              "type": "number"
+            },
+            {
+              "id": "007c5b52-ee59-4fe6-968d-f7a23c54cead",
+              "name": "tags",
+              "value": "={{ $json.tags.split(',').map(t => t.trim()) }}",
+              "type": "array"
+            },
+            {
+              "id": "3ef03028-00b5-4a01-a39b-10ea2c459597",
+              "name": "customer.city",
+              "value": "={{ $json.city }}",
+              "type": "string"
+            },
+            {
+              "id": "ca8df934-6d7a-4151-a40e-3b9de2caf08b",
+              "name": "internal_note",
+              "value": "={{ $json.internal_note }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "430059f7-5bcc-42dc-a852-babad7cd3011",
+      "name": "Reshape Order",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "20796417-45ff-4b8e-bc5b-324404705685",
+              "name": "checked",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "include": "except",
+        "excludeFields": "internal_note",
+        "options": {}
+      },
+      "id": "49c2b68a-d300-4edc-8eac-65b1dda11e15",
+      "name": "Drop Internal Note",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run Workflow": {
+      "main": [
+        [
+          {
+            "node": "Sample Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Order": {
+      "main": [
+        [
+          {
+            "node": "Reshape Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reshape Order": {
+      "main": [
+        [
+          {
+            "node": "Drop Internal Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,199 @@
+{
+  "name": "Send leads to any API safely: JSON body, batching and an error branch",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Send leads to any API safely (HTTP Request node)\n\n**Setup (about 10 minutes)**\n1. **Sample Leads** creates 3 test leads. One name has quotes and a line break on purpose, the kind of text that breaks a hand-typed JSON body. Replace it with your real source later.\n2. **Send Lead to API**: set your own URL (the example points at a placeholder) and pick Authentication. Use a Predefined Credential Type when n8n has one for your app, otherwise a Generic one such as Header Auth or Bearer Auth. Never paste a token into a header field.\n3. The JSON body uses `.toJsonString()` on text fields, without quotes around the expression, so quotes and line breaks are escaped for you.\n4. Options already set: Batching 1 item per batch with 1000 ms between batches (gentle on rate limits) and Timeout 15000 ms.\n5. Settings: On Error = Continue (using error output). Failed leads go to **Log Failed Lead** with the status code and message, the others to **Mark Sent**.\n\n**Before you add Retry On Fail:** a retry runs the whole node again with all its input items, so leads that already went through are sent again. Only retry endpoints that are safe to repeat.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 600,
+        "color": 7
+      },
+      "id": "e5ceed6f-dbf8-43a3-ba15-9db895fffce5",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -520
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a66645d7-4f63-43ad-ae6c-65995c9a8d7e",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Test data only. Replace with your trigger or a Google Sheets read.\nreturn [\n  { json: { name: 'Ana Ruiz', email: 'ana@example.com', note: 'Wants a quote for 3 rooms' } },\n  { json: { name: 'Sam \"The Plumber\" Lee', email: 'sam@example.com', note: 'Call after 5 pm.\\nGate code at the back.' } },\n  { json: { name: 'Priya Shah', email: 'priya@example.com', note: 'Follow up next week' } },\n];"
+      },
+      "id": "2a6540e6-4ac4-4524-9d67-320b2f9c3b7d",
+      "name": "Sample Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.example.com/v1/leads",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"name\": {{ $json.name.toJsonString() }},\n  \"email\": {{ $json.email.toJsonString() }},\n  \"note\": {{ $json.note.toJsonString() }},\n  \"source\": \"n8n\"\n}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "18e15708-23e0-460b-9917-4d1e29d8be7e",
+      "name": "Send Lead to API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        100
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fabe36d2-23a2-47d0-9a4b-8dafd6d4926b",
+              "name": "email",
+              "value": "={{ $('Sample Leads').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "57332ba3-df9a-4bee-99b7-138421862f68",
+              "name": "status",
+              "value": "sent",
+              "type": "string"
+            },
+            {
+              "id": "0e49a7ac-90da-489b-8ee8-cf02beb90d08",
+              "name": "sentAt",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5e8803c3-2f58-4f8a-9400-526dda71f124",
+      "name": "Mark Sent",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "29ebe3eb-ea71-4d0a-bf01-d99dab2e92df",
+              "name": "email",
+              "value": "={{ $('Sample Leads').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "922c6004-87c3-4319-b09b-ca1f6859d010",
+              "name": "status",
+              "value": "failed",
+              "type": "string"
+            },
+            {
+              "id": "4925fddc-bbce-4664-a409-8d959f24e3df",
+              "name": "httpCode",
+              "value": "={{ $json.error?.status || $json.error?.httpCode || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "d7b56d47-449d-418f-96c1-836d048918f9",
+              "name": "error",
+              "value": "={{ $json.error?.message || \"\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a3390a14-1401-4e86-ba64-c0c8381a59e8",
+      "name": "Log Failed Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        700,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Sample Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Leads": {
+      "main": [
+        [
+          {
+            "node": "Send Lead to API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Lead to API": {
+      "main": [
+        [
+          {
+            "node": "Mark Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Failed Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

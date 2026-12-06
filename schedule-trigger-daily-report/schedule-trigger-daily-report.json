@@ -1,0 +1,128 @@
+{
+  "name": "Schedule Trigger: daily report at 9 AM",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily report at 9 AM with the Schedule Trigger\n\n**Setup (about 5 minutes)**\n1. Check the time zone: workflow Settings > Timezone (this template uses America/New_York). Without it n8n uses the instance time zone.\n2. Report Settings: name your report.\n3. Replace Build Report Line with your real steps (read a Google Sheet, count new orders, post to Slack or email).\n4. Publish the workflow. A schedule only runs while the workflow is published; Execute Workflow runs it once by hand for testing.\n\n**What the trigger outputs:** timestamp, Readable date, Readable time, Day of week, Year, Month, Day of month, Hour, Minute, Second, Timezone.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 520,
+        "color": 7
+      },
+      "id": "bf43760c-0134-4b58-ad10-f985086bf1fd",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "e3dfd6c1-9127-424a-9eb2-a85f3cc95e8e",
+      "name": "Every Day At 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e331b33f-c43a-4317-81b2-ae0388f86af9",
+              "name": "reportName",
+              "value": "Daily sales check",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7556cfc0-f5f3-4580-be06-c1f89c0bb16f",
+      "name": "Report Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a19645ca-2d22-4286-bee7-04e15336c4e0",
+              "name": "line",
+              "value": "={{ $json.reportName }} for {{ $('Every Day At 9 AM').first().json['Day of week'] }}, {{ $('Every Day At 9 AM').first().json['Readable date'] }}",
+              "type": "string"
+            },
+            {
+              "id": "fe7ea395-2680-418d-9637-420a9316e7b6",
+              "name": "runAt",
+              "value": "={{ $('Every Day At 9 AM').first().json.timestamp }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b34a61cb-272b-4e43-bfc0-5a98796acb8b",
+      "name": "Build Report Line",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every Day At 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Report Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Settings": {
+      "main": [
+        [
+          {
+            "node": "Build Report Line",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

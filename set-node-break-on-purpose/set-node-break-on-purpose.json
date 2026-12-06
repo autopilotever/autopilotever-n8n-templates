@@ -1,0 +1,296 @@
+{
+  "name": "Edit Fields (Set): four errors on purpose",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Edit Fields (Set) node: four common errors\n\nEach branch breaks on purpose and sends the error to its error output (Settings > On Error: Continue (using error output)), so one run shows all messages.\n1. **Strict Number**: price is the text \"twelve\" but the field type is Number.\n2. **Loose Number**: same field with Options > Ignore Type Conversion Errors on.\n3. **Broken JSON**: Mode JSON with math outside the expression ({{ $json.qty }} * 6 instead of {{ $json.qty * 6 }}). Small slips like a missing quote are repaired by n8n, this one is not.\n4. **Array at Top Level**: Mode JSON that returns a list instead of one object.\n\nOpen the error outputs to read the exact messages.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 540,
+        "color": 7
+      },
+      "id": "14c6291e-4fdf-4617-8704-f3a4fea2134f",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -400
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "092331f2-7714-4e56-b772-b912f2eef313",
+      "name": "Run Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"item\": \"Coffee beans\",\n  \"price\": \"twelve\",\n  \"qty\": 2\n}\n",
+        "options": {}
+      },
+      "id": "13a9850c-b816-4990-bc4a-98dc385c786e",
+      "name": "Sample Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b83a84c3-4446-4f6d-9738-79e6c59baf75",
+              "name": "price",
+              "value": "={{ $json.price }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ebe975aa-9ac7-4e07-aa54-63c2b48e0da7",
+      "name": "Strict Number",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        480,
+        -300
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4a7d0308-f5ee-45d5-b7f3-39fe0a6e18ec",
+              "name": "price",
+              "value": "={{ $json.price }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {
+          "ignoreConversionErrors": true
+        }
+      },
+      "id": "2b2cad35-c466-4bc3-861f-df30ad1a1995",
+      "name": "Loose Number",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        480,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"item\": \"{{ $json.item }}\",\n  \"total\": {{ $json.qty }} * 6\n}\n",
+        "options": {}
+      },
+      "id": "a3fab53b-cb71-4e07-88b0-a90a93d66983",
+      "name": "Broken JSON",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        480,
+        300
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "=[\n  { \"item\": \"{{ $json.item }}\" }\n]\n",
+        "options": {}
+      },
+      "id": "9dc3bc08-7b8f-4675-9bd4-94e9b709a235",
+      "name": "Array at Top Level",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        480,
+        800
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {},
+      "id": "827430cb-f2c9-45de-b4e6-573c76c89c48",
+      "name": "Strict OK",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        780,
+        -400
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "99befb71-2532-4db8-9cf6-82f92e95a567",
+      "name": "Strict Error",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        780,
+        -200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0b2e7d8a-95fe-4ed0-a982-9775328210eb",
+      "name": "JSON OK",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        780,
+        200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f5a885cc-f9e6-40d3-b3b0-6e8f961616bc",
+      "name": "JSON Error",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        780,
+        400
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ca39d897-1d00-4de4-aa38-88f06b8f2e16",
+      "name": "Array OK",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        780,
+        700
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "aa37c762-e259-423b-b73f-bda9cb283396",
+      "name": "Array Error",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        780,
+        900
+      ]
+    }
+  ],
+  "connections": {
+    "Run Workflow": {
+      "main": [
+        [
+          {
+            "node": "Sample Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Data": {
+      "main": [
+        [
+          {
+            "node": "Strict Number",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Loose Number",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Broken JSON",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Array at Top Level",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Strict Number": {
+      "main": [
+        [
+          {
+            "node": "Strict OK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Strict Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Broken JSON": {
+      "main": [
+        [
+          {
+            "node": "JSON OK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "JSON Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Array at Top Level": {
+      "main": [
+        [
+          {
+            "node": "Array OK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Array Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

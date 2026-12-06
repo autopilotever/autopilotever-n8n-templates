@@ -1,0 +1,323 @@
+{
+  "name": "Node-RED handoff: MQTT sensor reading to Slack alert and Google Sheets log",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Node-RED alert to business follow-up (n8n side)\n\n**Setup (about 10 minutes)**\n1. **Sensor Messages**: add an MQTT credential for the same broker Node-RED publishes to. Topic `shop/+/temperature` (+ = one level wildcard, e.g. shop/cooler-1/temperature). JSON Parse Body is on.\n2. Node-RED publishes a JSON message, for example (made-up values):\n`{\"device\": \"walk-in-cooler\", \"temperature\": 9.5}`\n3. **Read Reading** takes device, temperature and topic. **Too Warm?** compares with the limit in the node (default 8, change it).\n4. **Alert Team**: Slack credential and channel. **Log Reading**: a Google Sheet with headers device, temperature, topic, received_at, alert.\n\n**Note:** every message over the limit alerts. If your device sends every few seconds, send only changes from Node-RED (or add a cooldown) before you publish this.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 600,
+        "color": 7
+      },
+      "id": "e421bdc9-5b58-466f-a7ae-c5c69bfc29ff",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "topics": "shop/+/temperature",
+        "options": {
+          "jsonParseBody": true
+        }
+      },
+      "id": "7ce3a708-e13a-490d-8125-4a98dbf8fe2e",
+      "name": "Sensor Messages",
+      "type": "n8n-nodes-base.mqttTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8741c155-af8c-4cf0-a327-b260df051bd4",
+              "name": "device",
+              "value": "={{ $json.message.device }}",
+              "type": "string"
+            },
+            {
+              "id": "fc723395-cc18-400c-9c93-0e3d6c826d7e",
+              "name": "temperature",
+              "value": "={{ Number($json.message.temperature) }}",
+              "type": "number"
+            },
+            {
+              "id": "6132afd0-d4e2-4ccb-b540-3fe5de9b4977",
+              "name": "topic",
+              "value": "={{ $json.topic }}",
+              "type": "string"
+            },
+            {
+              "id": "30f07e13-2b17-4f3b-8fe2-477e44ca5d32",
+              "name": "received_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d939402f-40c2-43cd-a65e-2f283d3cdc61",
+      "name": "Read Reading",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2dc063b5-67f7-4c39-aacd-6ee420150578",
+              "leftValue": "={{ $json.temperature }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 8
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "66d38f65-fc11-45ee-9e11-de08f9bc2255",
+      "name": "Too Warm?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#operations",
+          "mode": "name"
+        },
+        "text": "=Temperature alert: {{ $json.device }} is at {{ $json.temperature }} (limit 8). Topic {{ $json.topic }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "607f3d06-045b-442f-af56-3e09f5e5e6e9",
+      "name": "Alert Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "48659554-c767-4342-b587-3082ae9b2566",
+              "name": "device",
+              "value": "={{ $('Too Warm?').item.json.device }}",
+              "type": "string"
+            },
+            {
+              "id": "9005022b-df22-43f7-859f-d29303d5cdd9",
+              "name": "temperature",
+              "value": "={{ $('Too Warm?').item.json.temperature }}",
+              "type": "number"
+            },
+            {
+              "id": "882db5e8-b429-4ca7-a2ab-7625ab3353f7",
+              "name": "topic",
+              "value": "={{ $('Too Warm?').item.json.topic }}",
+              "type": "string"
+            },
+            {
+              "id": "84f7cade-512c-4521-bd85-ed1e2ff476e7",
+              "name": "received_at",
+              "value": "={{ $('Too Warm?').item.json.received_at }}",
+              "type": "string"
+            },
+            {
+              "id": "037f7d44-b38c-4cd9-9599-062a46b2e54c",
+              "name": "alert",
+              "value": "yes",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4a196eac-5937-4d8b-9f46-d98cffdec613",
+      "name": "Mark Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ec774ee4-72d2-44c2-9681-08edb1fb57c7",
+              "name": "alert",
+              "value": "no",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "5e52c44b-85bd-4ff3-a755-cef30a11d7eb",
+      "name": "Mark Normal",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        680,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "668e8ee4-df0a-413c-91a4-ef59483292eb",
+      "name": "Log Reading",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Sensor Messages": {
+      "main": [
+        [
+          {
+            "node": "Read Reading",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Reading": {
+      "main": [
+        [
+          {
+            "node": "Too Warm?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Too Warm?": {
+      "main": [
+        [
+          {
+            "node": "Alert Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Normal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Team": {
+      "main": [
+        [
+          {
+            "node": "Mark Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Alert": {
+      "main": [
+        [
+          {
+            "node": "Log Reading",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Normal": {
+      "main": [
+        [
+          {
+            "node": "Log Reading",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

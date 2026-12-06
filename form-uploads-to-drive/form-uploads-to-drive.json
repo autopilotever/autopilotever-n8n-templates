@@ -1,0 +1,142 @@
+{
+  "name": "Form uploads to Google Drive: one item per file, any number of files",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Form uploads to Google Drive (any number of files)\n\n**Why the Code node:** the Form Trigger names binary files after the field. One file arrives as `files`, two or more as `files_0`, `files_1` and so on, even with Multiple Files on. A fixed field name in the Drive node breaks as soon as the count changes.\n\n**Setup (about 10 minutes)**\n1. **Upload Form**: path `upload-files`. Edit the labels.\n2. **One Item per File** turns every uploaded file into its own item with the binary under `data`, and skips file types that are not in the ALLOWED list at the top of the code (a server side check, unlike Accepted File Types). Skipped names stay in `skipped`.\n3. **Upload to Drive**: Google Drive credential and the target folder. The file name starts with the sender's email so you can find it later.\n\nSelf-hosted n8n: the upload limit is N8N_FORMDATA_FILE_SIZE_MAX (MiB). A proxy in front of n8n can set a lower limit.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 640,
+        "color": 7
+      },
+      "id": "5a3966b3-4a53-44b8-9754-8c60a8c7403b",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Send us your files",
+        "formDescription": "Photos or PDFs, as many as you need.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true,
+              "placeholder": "name@example.com"
+            },
+            {
+              "fieldLabel": "Files",
+              "fieldName": "files",
+              "fieldType": "file",
+              "requiredField": true,
+              "multipleFiles": true,
+              "acceptFileTypes": ".jpg,.jpeg,.png,.pdf"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "upload-files",
+          "ignoreBots": true,
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Thanks, your files are on their way to us."
+            }
+          }
+        }
+      },
+      "id": "8cb8787f-e60a-4731-b8e5-550c17e10266",
+      "name": "Upload Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "af87a337-4e8d-4e2d-8c45-807a09f6e57b"
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per uploaded file. Works for 1 file (key 'files') and many (files_0, files_1, ...).\nconst ALLOWED = ['image/jpeg', 'image/png', 'application/pdf'];\nconst out = [];\nfor (const item of $input.all()) {\n  const skipped = [];\n  for (const [key, file] of Object.entries(item.binary || {})) {\n    if (!ALLOWED.includes(file.mimeType)) { skipped.push(file.fileName); continue; }\n    out.push({\n      json: { email: item.json.email, fileName: file.fileName, mimeType: file.mimeType, sourceKey: key, skipped },\n      binary: { data: file },\n    });\n  }\n}\nreturn out;"
+      },
+      "id": "4c1db5f4-6738-4361-b6f4-197a8e4abb6c",
+      "name": "One Item per File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $json.email }} {{ $json.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "root",
+          "mode": "list",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {}
+      },
+      "id": "2fbfd7c5-5727-4c97-b7c2-2366f3747a18",
+      "name": "Upload to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        480,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Upload Form": {
+      "main": [
+        [
+          {
+            "node": "One Item per File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Item per File": {
+      "main": [
+        [
+          {
+            "node": "Upload to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

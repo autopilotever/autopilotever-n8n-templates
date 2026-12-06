@@ -1,0 +1,300 @@
+{
+  "name": "Switch node: route support requests (Rules mode with fallback)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Route support requests with the Switch node\n\n**Setup (about 5 minutes)**\n1. Replace Sample Requests with your real trigger (Webhook, Form Trigger, Gmail Trigger). Keep the field names priority and topic, or change them in Route Request.\n2. Replace the four Edit Fields nodes with your actions (Slack, email, a ticket in your help desk).\n\n**How it works:** Route Request is a Switch node in Rules mode. Rules are checked top to bottom and an item goes to the FIRST rule that matches (Options > Send data to all matching outputs is off). Ignore Case is on, so URGENT and Sales still match. Anything that matches no rule goes to the extra output \"Other\" (Options > Fallback Output = Extra Output), so no request disappears.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 520,
+        "color": 7
+      },
+      "id": "3cf70d27-7ba4-4044-a934-1e04729ecc9c",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -340
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "5dc25a1a-7527-4f0e-861b-650dea6f9aff",
+      "name": "Run Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 6 sample support requests. Replace this node with your Webhook, Form Trigger or Gmail Trigger.\nreturn [\n  { subject: 'Checkout page is down', priority: 'urgent', topic: 'outage' },\n  { subject: 'Refund for invoice 1042', priority: 'normal', topic: 'billing' },\n  { subject: 'Pricing for 20 seats', priority: 'normal', topic: 'sales' },\n  { subject: 'Card declined on renewal', priority: 'URGENT', topic: 'billing' },\n  { subject: 'Question about the API', priority: 'low', topic: 'api' },\n  { subject: 'Upgrade to the yearly plan', priority: 'normal', topic: 'Sales' },\n].map(json => ({ json }));"
+      },
+      "id": "9c0732bb-f77e-4d48-8360-99d4122b5699",
+      "name": "Sample Requests",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "8bb57b02-59bc-44d0-89b1-53da677a307a",
+                    "leftValue": "={{ $json.priority }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "urgent"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Urgent"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "ad42c792-e4f3-45ba-9172-7c78401e0fd9",
+                    "leftValue": "={{ $json.topic }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "billing"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Billing"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "3998ddfb-2950-4ee5-8356-1d3bf4ecef60",
+                    "leftValue": "={{ $json.topic }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "sales"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Sales"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Other",
+          "ignoreCase": true
+        }
+      },
+      "id": "20812bde-f1c8-48e5-abb1-a28c9d09b928",
+      "name": "Route Request",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "94c590e3-364e-4b16-8b2e-e0af0df5695e",
+              "name": "queue",
+              "value": "on-call",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "0f02c54b-6ded-492a-b9cd-6e0319ec3b86",
+      "name": "Page On-Call",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        760,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "03878816-3cbf-4353-840b-9fda5fc8598a",
+              "name": "queue",
+              "value": "billing",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "0dfc664f-b417-40d1-871c-a12b9a20e821",
+      "name": "Billing Queue",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        760,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "412375ee-834d-40fd-af77-d7e981e19e05",
+              "name": "queue",
+              "value": "sales",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "b6cb6090-8c6d-48f0-ac63-3eed30c45ee6",
+      "name": "Sales Queue",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        760,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "41006add-61a6-467a-8f35-4df792dfe991",
+              "name": "queue",
+              "value": "needs a human",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "654bad99-ec38-4bec-bd90-e2c43733d65f",
+      "name": "Log Unmatched",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        760,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Run Workflow": {
+      "main": [
+        [
+          {
+            "node": "Sample Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Requests": {
+      "main": [
+        [
+          {
+            "node": "Route Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Request": {
+      "main": [
+        [
+          {
+            "node": "Page On-Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Billing Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sales Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Unmatched",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

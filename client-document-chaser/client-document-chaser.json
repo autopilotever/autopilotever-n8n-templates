@@ -1,0 +1,455 @@
+{
+  "name": "Accounting firm: client document chaser with 3 nudges and a partner alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Client document chaser (3 nudges, then the partner)\n\n**Setup (about 20 minutes)**\n1. Make a Google Sheet \"Document Checklist\" with columns: Row ID, Client, Email, Document, Status, Nudge Count, Last Nudge. One row per missing document. Status \"received\" stops the chasing.\n2. **Chaser Settings**: your upload link (portal or form), partner email, firm name, days between nudges (default 3).\n3. Connect Google Sheets in **Read Checklist** and **Update Nudge Count**, Gmail in the four email nodes.\n4. Set the workflow timezone in Settings so 9 AM is your 9 AM.\n\n**How it works:** each weekday Due for a Nudge keeps rows that are not received and were not nudged in the last N days. Nudge 1 is friendly, nudge 2 is a reminder, nudge 3 is the last automatic one and also tells the partner, who picks up the phone. Emails never include tax numbers or amounts, only the document name and the upload link.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 620,
+        "width": 580,
+        "color": 7
+      },
+      "id": "9f0f25f2-052b-41a0-b869-f7d44820c575",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "e43f05a4-7018-4ae1-981a-170205797fa7",
+      "name": "Weekdays 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f445f9fe-20f5-40de-94c4-648a9166f739",
+              "name": "uploadLink",
+              "value": "https://your-portal.example.com/upload",
+              "type": "string"
+            },
+            {
+              "id": "70c1ed72-9779-4f82-bfc4-9049bfd5ae8c",
+              "name": "partnerEmail",
+              "value": "partner@example.com",
+              "type": "string"
+            },
+            {
+              "id": "28c516a6-06a9-4cb8-a2c0-0083afacf049",
+              "name": "firmName",
+              "value": "Your Firm Name",
+              "type": "string"
+            },
+            {
+              "id": "376a7d6c-e1d5-429a-a70c-6850361f8037",
+              "name": "daysBetweenNudges",
+              "value": 3,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "494b77eb-7757-400b-839f-4e7f89ecac4a",
+      "name": "Chaser Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "c2b253e0-9dfc-47f0-bdac-7082bf547825",
+      "name": "Read Checklist",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep checklist rows that still need a nudge today.\nconst cfg = $('Chaser Settings').first().json;\nconst out = [];\nfor (const { json: r } of $input.all()) {\n  if (String(r.Status || '').trim().toLowerCase() === 'received') continue;\n  const count = Number(r['Nudge Count'] || 0);\n  if (count >= 3) continue; // the partner already has it\n  const last = r['Last Nudge'] ? DateTime.fromISO(String(r['Last Nudge'])) : null;\n  if (last && last.isValid && $now.diff(last, 'days').days < cfg.daysBetweenNudges) continue;\n  out.push({ json: { rowId: r['Row ID'], client: r.Client, email: r.Email, document: r.Document, nudge: count + 1 } });\n}\nreturn out;"
+      },
+      "id": "2ac506e0-f1e9-416f-93ca-b21753f5b34f",
+      "name": "Due for a Nudge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "8af88bd6-542f-4658-9281-3f037bd31903",
+                    "leftValue": "={{ $json.nudge }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    },
+                    "rightValue": 1
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Nudge 1"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "c187b205-5013-4ede-9c3e-3d25c941e8be",
+                    "leftValue": "={{ $json.nudge }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    },
+                    "rightValue": 2
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Nudge 2"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Nudge 3",
+          "ignoreCase": true
+        }
+      },
+      "id": "022c84bc-74e5-40b7-bc7a-34982b5a7acd",
+      "name": "Which Nudge?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Quick reminder: {{ $json.document }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.client }},\n\nA quick reminder: we still need your {{ $json.document }} to keep your file moving. You can upload it here: {{ $('Chaser Settings').first().json.uploadLink }}\n\nThanks,\n{{ $('Chaser Settings').first().json.firmName }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d821592f-e2b8-42a9-96ba-377c5b6903a2",
+      "name": "Nudge 1: Friendly",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1140,
+        -200
+      ],
+      "webhookId": "d2820641-0452-45c5-97ec-cac01ff8559f"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Still needed: {{ $json.document }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.client }},\n\nWe are still waiting for your {{ $json.document }}. Without it we cannot finish your work on time. Upload link: {{ $('Chaser Settings').first().json.uploadLink }}\n\nReply to this email if you have a question.\n\n{{ $('Chaser Settings').first().json.firmName }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "81dc4c8b-d038-4b53-9993-23e7e1d7ea3e",
+      "name": "Nudge 2: Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1140,
+        0
+      ],
+      "webhookId": "3b34513a-8f95-44eb-8115-364dcc6de86c"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Last reminder: {{ $json.document }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.client }},\n\nThis is our last automatic reminder about your {{ $json.document }}. A partner will call you in the next few days. Upload link: {{ $('Chaser Settings').first().json.uploadLink }}\n\n{{ $('Chaser Settings').first().json.firmName }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f88499c1-34ae-4a16-b684-57c5de825a83",
+      "name": "Nudge 3: Last Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1140,
+        200
+      ],
+      "webhookId": "2c971bbf-6192-46f0-a7f6-bb7b3bc2a575"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Chaser Settings').first().json.partnerEmail }}",
+        "subject": "=Call needed: {{ $('Due for a Nudge').item.json.client }}",
+        "emailType": "text",
+        "message": "={{ $('Due for a Nudge').item.json.client }} has had 3 reminders about {{ $('Due for a Nudge').item.json.document }}. Please call them.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e41a77d1-2d78-4fd0-ba62-ac3eecf53b13",
+      "name": "Alert Partner",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1400,
+        340
+      ],
+      "webhookId": "a1643dc1-3a95-42a0-a103-29e327ae6ac2"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Row ID": "={{ $('Due for a Nudge').item.json.rowId }}",
+            "Nudge Count": "={{ $('Due for a Nudge').item.json.nudge }}",
+            "Last Nudge": "={{ $now.toISODate() }}"
+          },
+          "matchingColumns": [
+            "Row ID"
+          ],
+          "schema": [
+            {
+              "id": "Row ID",
+              "displayName": "Row ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Nudge Count",
+              "displayName": "Nudge Count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last Nudge",
+              "displayName": "Last Nudge",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d736868b-b870-43f4-90d0-c51ecadfa039",
+      "name": "Update Nudge Count",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1400,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Weekdays 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Chaser Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chaser Settings": {
+      "main": [
+        [
+          {
+            "node": "Read Checklist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Checklist": {
+      "main": [
+        [
+          {
+            "node": "Due for a Nudge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Due for a Nudge": {
+      "main": [
+        [
+          {
+            "node": "Which Nudge?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which Nudge?": {
+      "main": [
+        [
+          {
+            "node": "Nudge 1: Friendly",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nudge 2: Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nudge 3: Last Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nudge 1: Friendly": {
+      "main": [
+        [
+          {
+            "node": "Update Nudge Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nudge 2: Reminder": {
+      "main": [
+        [
+          {
+            "node": "Update Nudge Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nudge 3: Last Reminder": {
+      "main": [
+        [
+          {
+            "node": "Update Nudge Count",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Alert Partner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

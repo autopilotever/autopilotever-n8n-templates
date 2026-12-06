@@ -1,0 +1,145 @@
+{
+  "name": "Local AI agent with Ollama: chat, memory and a calculator tool",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Local AI agent with Ollama (no cloud model)\n\n**Setup (about 15 minutes)**\n1. Pull a model tagged **tools** on the Ollama library, e.g. `ollama pull qwen3:8b`. Agents need tool calling; a model without it may print the tool call as text.\n2. **Ollama Chat Model**: add an **Ollama** credential. Base URL `http://localhost:11434` when n8n and Ollama run on the same machine; if you get ECONNREFUSED ::1:11434 use `http://127.0.0.1:11434`. n8n in Docker, Ollama on the host: `http://host.docker.internal:11434`. Then pick your model in the list.\n3. Context Length is set to 64000 (Ollama suggests at least 64000 tokens for agents). It uses more memory: check `ollama ps`; if the model spills to CPU, lower it and test again.\n4. **Simple Memory** keeps the last 10 messages of each chat session.\n5. Open the chat in the editor and ask something that needs the **Calculator** tool, e.g. \"What is 18% of 2,450?\"\n\nPrompts stay with your Ollama server, but any other node you add (Slack, Gmail) still sends data out.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 680,
+        "width": 620,
+        "color": 7
+      },
+      "id": "a378f690-2b8c-4424-88ed-c1b00620a55a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "735104d4-b6d0-4c16-a359-d128ef937580",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "771836fe-dd57-4d3e-89d8-0aeaab9e8767"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are a helpful assistant for a small business. Use the Calculator tool for any math. If you do not know something, say so. Keep answers short."
+        }
+      },
+      "id": "cfad2327-244f-4fd1-9bd4-775e98942dfe",
+      "name": "Local Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        280,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "model": "qwen3:8b",
+        "options": {
+          "numCtx": 64000
+        }
+      },
+      "id": "c9b3eb19-fa1f-4561-b5b7-54c91a59a8a9",
+      "name": "Ollama Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        140,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "id": "0818807a-f027-4002-a8d0-03e024dfbb3f",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        320,
+        360
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "42c9bff0-c9c5-40f0-a720-27d190d8f196",
+      "name": "Calculator",
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        500,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Local Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Local Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Local Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "Local Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

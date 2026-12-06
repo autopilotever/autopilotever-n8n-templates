@@ -1,0 +1,370 @@
+{
+  "name": "Travel agency: trip quote request form to Google Sheets with client and advisor emails",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Trip quote request intake (travel agency)\n\n**Setup (about 15 minutes)**\n1. **Trip Request Form**: edit the title, budget ranges and the thank-you text. It asks for no passport numbers and no card data, keep it that way. Ignore Bots is on (link previews, crawlers).\n2. Publish the workflow before you share the production URL. Production runs are not shown in the editor, look under Executions.\n3. **Agency Settings**: your agency name and the advisor inbox for alerts.\n4. **Save Request**: a Google Sheet tab **Requests** with headers in row 1: request_id, status, name, email, destination, depart_date, return_date, travelers, budget, notes, submitted_at.\n5. **Acknowledge Client** and **Alert Advisor**: Gmail credential. The client mail promises no price and no availability, an advisor sends the quote. n8n attribution is turned off.\n\nTest with your own email first.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 600,
+        "color": 7
+      },
+      "id": "40f66c18-ce2b-4c90-ae8a-e7c7c672cc42",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Plan your trip",
+        "formDescription": "Tell us where and when you want to travel. An advisor replies with ideas and a quote.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Full name",
+              "fieldName": "name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true,
+              "placeholder": "name@example.com"
+            },
+            {
+              "fieldLabel": "Destination",
+              "fieldName": "destination",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "Lisbon and the Algarve"
+            },
+            {
+              "fieldLabel": "Departure date",
+              "fieldName": "depart_date",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Return date",
+              "fieldName": "return_date",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Number of travelers",
+              "fieldName": "travelers",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Budget per person",
+              "fieldName": "budget",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Under $2,000"
+                  },
+                  {
+                    "option": "$2,000 to $4,000"
+                  },
+                  {
+                    "option": "$4,000 to $7,000"
+                  },
+                  {
+                    "option": "Over $7,000"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Anything else we should know?",
+              "fieldName": "notes",
+              "fieldType": "textarea",
+              "requiredField": false
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Send my request",
+          "path": "trip-request",
+          "ignoreBots": true,
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Thank you. An advisor will reply by email within one business day."
+            }
+          }
+        }
+      },
+      "id": "bfce0b3b-1920-40c2-8e67-5c57c4675006",
+      "name": "Trip Request Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "b40ccf22-8d76-4d87-9b59-5aee1604566b"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3c495229-17ac-4bf7-af03-e76270e314d3",
+              "name": "agencyName",
+              "value": "Your Agency Name",
+              "type": "string"
+            },
+            {
+              "id": "2bebf3f5-12e6-46bd-ad0d-676d0ce1c947",
+              "name": "advisorEmail",
+              "value": "advisor@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e462503b-46fc-4ffa-b736-2fa3aaea8532",
+      "name": "Agency Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "eecf7ad4-7a96-442f-bc81-621f6cbfb9b0",
+              "name": "request_id",
+              "value": "=REQ-{{ $now.toFormat('yyMMdd-HHmmss') }}",
+              "type": "string"
+            },
+            {
+              "id": "24bc9987-02ca-4aaf-ad51-b03e2a7668e9",
+              "name": "status",
+              "value": "New",
+              "type": "string"
+            },
+            {
+              "id": "42617a70-0a8b-4bdf-b19c-831d1c0c68fa",
+              "name": "name",
+              "value": "={{ $('Trip Request Form').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "38f48cfe-e55d-4cdf-b11d-6d0e515908f4",
+              "name": "email",
+              "value": "={{ $('Trip Request Form').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "22d32ecb-cb18-458e-9532-7e211ea95e65",
+              "name": "destination",
+              "value": "={{ $('Trip Request Form').item.json.destination }}",
+              "type": "string"
+            },
+            {
+              "id": "21a804dd-d19b-4995-bf92-77c26e2da59c",
+              "name": "depart_date",
+              "value": "={{ $('Trip Request Form').item.json.depart_date }}",
+              "type": "string"
+            },
+            {
+              "id": "dab1ffd7-16e0-436b-9725-fb0ee03d1a04",
+              "name": "return_date",
+              "value": "={{ $('Trip Request Form').item.json.return_date }}",
+              "type": "string"
+            },
+            {
+              "id": "32d04e8d-7f22-49a1-942a-d3206b997aa0",
+              "name": "travelers",
+              "value": "={{ $('Trip Request Form').item.json.travelers }}",
+              "type": "number"
+            },
+            {
+              "id": "f1d2563b-b3aa-493c-b81a-3ef5c1229090",
+              "name": "budget",
+              "value": "={{ $('Trip Request Form').item.json.budget }}",
+              "type": "string"
+            },
+            {
+              "id": "9c62c292-6545-4636-b4f3-21c9286f173d",
+              "name": "notes",
+              "value": "={{ $('Trip Request Form').item.json.notes }}",
+              "type": "string"
+            },
+            {
+              "id": "507cb103-897d-4239-9b99-b2536a88e6a6",
+              "name": "submitted_at",
+              "value": "={{ $('Trip Request Form').item.json.submittedAt }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "99954503-4729-4839-9233-e2530ecc919c",
+      "name": "Request Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "633b6673-da84-47b4-9796-8f2b1fedc49a",
+      "name": "Save Request",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Request Fields').item.json.email }}",
+        "subject": "=We received your trip request for {{ $('Request Fields').item.json.destination }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Request Fields').item.json.name }},\n\nThank you for your request. An advisor will review your dates and budget and reply within one business day with ideas and a quote.\n\nYour reference: {{ $('Request Fields').item.json.request_id }}\n\n{{ $('Agency Settings').item.json.agencyName }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9f4d01d4-b711-4a09-a9f9-17d843e96030",
+      "name": "Acknowledge Client",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        100
+      ],
+      "webhookId": "7a338366-8b90-41f7-a61e-97332c7b8c20"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Agency Settings').item.json.advisorEmail }}",
+        "subject": "=New trip request: {{ $('Request Fields').item.json.destination }} ({{ $('Request Fields').item.json.travelers }} travelers)",
+        "emailType": "text",
+        "message": "={{ $('Request Fields').item.json.request_id }}\nName: {{ $('Request Fields').item.json.name }}\nEmail: {{ $('Request Fields').item.json.email }}\nDates: {{ $('Request Fields').item.json.depart_date }} to {{ $('Request Fields').item.json.return_date }}\nBudget: {{ $('Request Fields').item.json.budget }}\nNotes: {{ $('Request Fields').item.json.notes }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6d768f84-a931-44b6-a0f7-472ffe432e04",
+      "name": "Alert Advisor",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        100
+      ],
+      "webhookId": "5f735eb0-483a-411b-8a8f-8b43622aece1"
+    }
+  ],
+  "connections": {
+    "Trip Request Form": {
+      "main": [
+        [
+          {
+            "node": "Agency Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agency Settings": {
+      "main": [
+        [
+          {
+            "node": "Request Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Fields": {
+      "main": [
+        [
+          {
+            "node": "Save Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Request": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acknowledge Client": {
+      "main": [
+        [
+          {
+            "node": "Alert Advisor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

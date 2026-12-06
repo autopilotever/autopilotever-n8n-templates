@@ -1,0 +1,756 @@
+{
+  "name": "Real estate showing request: listing check, buyer agreement gate, calendar booking",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Showing request to booked showing (real estate)\n\n**Google Sheet with 3 tabs (headers in row 1)**\n- **Listings**: listing_id, address, status (active / pending / sold)\n- **Buyers**: email, name, agreement_signed (yes / no), agreement_date\n- **Showings**: request_id, listing_id, address, buyer_email, start, end, status, event_id, followup_sent\n\n**Setup (about 20 minutes)**\n1. **Showing Request**: POST JSON `{ listing_id, buyer_email, buyer_name, start }` where start is ISO with an offset, e.g. `2026-12-05T14:00:00-05:00`. Add a Header Auth credential so only your site can call it.\n2. **Config**: showing length (the 30 in the end field), buffer_minutes before and after (drive time) and the agent inbox.\n3. **Buyer agreement gate:** NAR's consumer page says that since 17 Aug 2024, MLS participants working with buyers need a written agreement before touring a home. No signed agreement = the agent gets an email, no booking. Check your broker and state rules.\n4. **Check Calendar**: pick the agent calendar. The window is widened by the buffer on both sides. Events marked Free do not block time.\n5. Google Sheets, Google Calendar and Gmail credentials. Gmail attribution is off.\n\nTwo requests for the same slot at the same moment can still both pass the check: keep the agent alert.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 780,
+        "width": 660,
+        "color": 7
+      },
+      "id": "cd1281b1-2135-4ec0-8b61-3033718b4e55",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -720
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "showing-request",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "8b3fec8a-a8a8-4a68-b94d-74fd94a7e493",
+      "name": "Showing Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "027b6307-d1ec-4cd4-9bf8-23e3385f869f"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1155299c-47a3-4243-8119-cf924da1c64b",
+              "name": "request_id",
+              "value": "=SHW-{{ $now.toFormat('yyMMdd-HHmmss') }}",
+              "type": "string"
+            },
+            {
+              "id": "b954d911-f3c5-4748-8503-993cab66690e",
+              "name": "listing_id",
+              "value": "={{ String($json.body.listing_id || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "09bde98a-708c-4551-a400-9d00a29efa51",
+              "name": "buyer_email",
+              "value": "={{ String($json.body.buyer_email || \"\").toLowerCase().trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "19ace403-a7d5-4feb-96b8-2752afaeb1da",
+              "name": "buyer_name",
+              "value": "={{ $json.body.buyer_name || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "687b28c0-3f3c-4eb2-9e04-ee60ce5f1cc7",
+              "name": "start",
+              "value": "={{ DateTime.fromISO($json.body.start, { setZone: true }).toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "b37c80ed-6bd5-4593-b989-743c8ca54a76",
+              "name": "end",
+              "value": "={{ DateTime.fromISO($json.body.start, { setZone: true }).plus({ minutes: 30 }).toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "24326802-df0e-4282-8431-f5e0fef61182",
+              "name": "buffer_minutes",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "3cea17a5-e987-4deb-a6f3-5da937b8084f",
+              "name": "agent_email",
+              "value": "agent@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bcf0815e-4824-4fa3-a529-123de975b3b7",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "listing_id",
+              "lookupValue": "={{ $json.listing_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "af3558a3-5192-4dbd-b3d1-33463b7e5d22",
+      "name": "Find Listing",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "5bb7bcb6-a329-42cd-9d06-89743b017064",
+              "leftValue": "={{ $json.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "active"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "838628b0-7829-49f0-95fe-d88db345636b",
+      "name": "Listing Active?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "email",
+              "lookupValue": "={{ $('Config').item.json.buyer_email }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1ddeec4-f0fc-4d68-a621-099568cef7f8",
+      "name": "Find Buyer",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d00b8aee-2777-42a2-a258-d580c6816254",
+              "leftValue": "={{ $json.agreement_signed }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "yes"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "d47da3fc-65d8-40f8-9526-75b4128bfaba",
+      "name": "Agreement Signed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "timeMin": "={{ DateTime.fromISO($('Config').item.json.start).minus({ minutes: $('Config').item.json.buffer_minutes }).toISO() }}",
+        "timeMax": "={{ DateTime.fromISO($('Config').item.json.end).plus({ minutes: $('Config').item.json.buffer_minutes }).toISO() }}",
+        "options": {}
+      },
+      "id": "61c5f9c3-82c1-4664-a0ca-84deb02a3713",
+      "name": "Check Calendar",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1340,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "0fdafb49-8bc1-4d9d-a941-5e0d0f2cc553",
+              "leftValue": "={{ $json.available }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "8bfaf5af-e0f8-47bb-845a-cc374a7df724",
+      "name": "Slot Free?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1560,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "start": "={{ $('Config').item.json.start }}",
+        "end": "={{ $('Config').item.json.end }}",
+        "useDefaultReminders": true,
+        "additionalFields": {
+          "summary": "=Showing: {{ $('Find Listing').item.json.address }}",
+          "location": "={{ $('Find Listing').item.json.address }}",
+          "attendees": "={{ $('Config').item.json.buyer_email }}",
+          "description": "=Buyer: {{ $('Config').item.json.buyer_name }} ({{ $('Config').item.json.buyer_email }})\nListing: {{ $('Config').item.json.listing_id }}\nRequest: {{ $('Config').item.json.request_id }}",
+          "sendUpdates": "all"
+        }
+      },
+      "id": "037cad6b-a092-4e8d-adb0-f880936049e3",
+      "name": "Book Showing",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1800,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "request_id": "={{ $('Config').item.json.request_id }}",
+            "listing_id": "={{ $('Config').item.json.listing_id }}",
+            "address": "={{ $('Find Listing').item.json.address }}",
+            "buyer_email": "={{ $('Config').item.json.buyer_email }}",
+            "start": "={{ $('Config').item.json.start }}",
+            "end": "={{ $('Config').item.json.end }}",
+            "status": "booked",
+            "event_id": "={{ $json.id }}",
+            "followup_sent": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "listing_id",
+              "displayName": "listing_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "buyer_email",
+              "displayName": "buyer_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "start",
+              "displayName": "start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "end",
+              "displayName": "end",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followup_sent",
+              "displayName": "followup_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "60799152-501c-4b00-915c-d9a2253c8b11",
+      "name": "Log Showing",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2020,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Config').item.json.buyer_email }}",
+        "subject": "=Showing confirmed: {{ $('Find Listing').item.json.address }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Config').item.json.buyer_name }},\n\nYour showing at {{ $('Find Listing').item.json.address }} is booked for {{ DateTime.fromISO($('Config').item.json.start, { setZone: true }).toFormat('cccc, LLL d, h:mm a') }}. A calendar invite is on its way.\n\nReply to this email if you need to change it.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "50bb9ea1-68b1-47aa-b806-c5ba248c78d9",
+      "name": "Confirm to Buyer",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        -100
+      ],
+      "webhookId": "3cb18903-5946-458b-afed-6bea4ea5180b"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'booked', request_id: $('Config').item.json.request_id } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "0a744629-9e2f-490f-92e7-003b5f17a5cf",
+      "name": "Booked 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2460,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Config').item.json.agent_email }}",
+        "subject": "=Showing request needs a new time: {{ $('Find Listing').item.json.address }}",
+        "emailType": "text",
+        "message": "={{ $('Config').item.json.buyer_name }} ({{ $('Config').item.json.buyer_email }}) asked for {{ $('Config').item.json.start }}, but the calendar is busy in that window (incl. buffer). Please offer another time.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "98b1dbe5-00d6-402d-bc8a-f7254d843f2b",
+      "name": "Ask Agent for New Time",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        120
+      ],
+      "webhookId": "df470a8f-2d0d-44f5-a160-61a8d5b9b3c4"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'slot_busy', message: 'That time is taken. The agent will suggest another time.' } }}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "id": "fa8dacea-0bb5-49ed-bd87-aa482337e31d",
+      "name": "Busy 409",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2020,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Config').item.json.agent_email }}",
+        "subject": "=Buyer agreement needed before a showing: {{ $('Find Listing').item.json.address }}",
+        "emailType": "text",
+        "message": "={{ $('Config').item.json.buyer_name }} ({{ $('Config').item.json.buyer_email }}) asked to tour listing {{ $('Config').item.json.listing_id }} at {{ $('Config').item.json.start }}. No signed buyer agreement is on file. Please contact them before booking.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9778aa13-18b9-4483-a9e8-345c65613092",
+      "name": "Agreement Needed",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        260
+      ],
+      "webhookId": "c62b81ad-19fc-4f6f-8d03-3e44033ec04f"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'pending_agent', message: 'An agent will contact you to confirm the showing.' } }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "7f153549-2f51-470e-8864-dade53b578f7",
+      "name": "Agent Will Call 202",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1560,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'listing_unavailable', message: 'This listing is not open for showings.' } }}",
+        "options": {
+          "responseCode": 404
+        }
+      },
+      "id": "9dd445f8-95da-41e6-bf04-a5485a957c8b",
+      "name": "Not Available 404",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Showing Request": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Find Listing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Listing": {
+      "main": [
+        [
+          {
+            "node": "Listing Active?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listing Active?": {
+      "main": [
+        [
+          {
+            "node": "Find Buyer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Available 404",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Buyer": {
+      "main": [
+        [
+          {
+            "node": "Agreement Signed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agreement Signed?": {
+      "main": [
+        [
+          {
+            "node": "Check Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agreement Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agreement Needed": {
+      "main": [
+        [
+          {
+            "node": "Agent Will Call 202",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Calendar": {
+      "main": [
+        [
+          {
+            "node": "Slot Free?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot Free?": {
+      "main": [
+        [
+          {
+            "node": "Book Showing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask Agent for New Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book Showing": {
+      "main": [
+        [
+          {
+            "node": "Log Showing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Showing": {
+      "main": [
+        [
+          {
+            "node": "Confirm to Buyer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm to Buyer": {
+      "main": [
+        [
+          {
+            "node": "Booked 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Agent for New Time": {
+      "main": [
+        [
+          {
+            "node": "Busy 409",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

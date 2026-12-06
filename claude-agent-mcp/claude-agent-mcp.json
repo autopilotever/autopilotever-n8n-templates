@@ -1,0 +1,154 @@
+{
+  "name": "Claude AI agent with an MCP tool (Anthropic Chat Model)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Claude AI agent with an MCP tool\n\n**Setup (about 10 minutes)**\n1. **Anthropic Chat Model**: create an Anthropic credential (API key from the Anthropic Console) and pick a model. Claude Sonnet 5 is the default of this node version, not a recommendation.\n2. **MCP Tools**: paste the Endpoint of an MCP server you trust (Server Transport: HTTP Streamable). Set Authentication if the server needs it. Use Tools to Include > Selected to give Claude only the tools it needs.\n3. Open the chat (Chat Trigger) and ask something the tool can answer.\n\n**Notes:** Simple Memory keeps the last 10 messages per chat session. The agent stops after 10 tool loops (Max Iterations). Every message and every tool call costs tokens.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 500,
+        "width": 540,
+        "color": 7
+      },
+      "id": "595a808a-8d0f-42f8-9c0d-e574601d0b1a",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "629e357a-04b1-4a75-8b35-86e260a2052e",
+      "name": "When Chat Message Received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "079647df-c238-4939-bc30-77cb360c15e3"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are a helpful assistant. Use the MCP tools when they can answer the question. If a tool fails, say so and do not guess.",
+          "maxIterations": 10
+        }
+      },
+      "id": "168166fc-1b94-4f34-8287-5b717dec3f7e",
+      "name": "Claude Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-sonnet-5",
+          "mode": "list",
+          "cachedResultName": "Claude Sonnet 5"
+        },
+        "options": {}
+      },
+      "id": "865ea0f7-04a0-49e9-9a3e-9ac264f0b097",
+      "name": "Anthropic Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        120,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "id": "e12fd256-d2b6-437d-b3d3-ffc30382c678",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        300,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "",
+        "serverTransport": "httpStreamable",
+        "include": "all",
+        "options": {}
+      },
+      "id": "78d892d5-af84-4b3e-aaa0-171c1c4bd86c",
+      "name": "MCP Tools",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "When Chat Message Received": {
+      "main": [
+        [
+          {
+            "node": "Claude Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Claude Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Claude Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Tools": {
+      "ai_tool": [
+        [
+          {
+            "node": "Claude Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

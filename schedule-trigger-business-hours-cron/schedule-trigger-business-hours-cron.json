@@ -1,0 +1,88 @@
+{
+  "name": "Schedule Trigger: every 15 minutes in business hours (cron)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Every 15 minutes in business hours (Custom Cron)\n\nEvery 15 Min uses Trigger Interval = Custom (Cron) with the expression\n`*/15 8-17 * * 1-5`\nminute */15 (0, 15, 30, 45), hour 8 to 17, any day of month, any month, Monday (1) to Friday (5). Last run of the day: 17:45.\n\nn8n also accepts a 6th field for seconds at the START: `0 */15 8-17 * * 1-5`.\n\n**Setup:** set workflow Settings > Timezone, replace Check Inbox with your steps (for example a Gmail Get Many or an HTTP Request), then publish.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 460,
+        "width": 520,
+        "color": 7
+      },
+      "id": "5de31f56-52e1-47cb-889a-5000448efdb3",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 8-17 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "7865f474-e6a4-425d-b7fe-24618bf1606d",
+      "name": "Every 15 Min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ad558824-9a97-421f-b1b4-b4b8c2f9db1b",
+              "name": "checkedAt",
+              "value": "={{ $json.timestamp }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "59e33373-e289-47d7-ac38-a0c22ce52cc9",
+      "name": "Check Inbox",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        260,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every 15 Min": {
+      "main": [
+        [
+          {
+            "node": "Check Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
