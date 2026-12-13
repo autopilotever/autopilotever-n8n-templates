@@ -1,0 +1,200 @@
+{
+  "name": "Safe action endpoint for OpenClaw (Gmail draft only)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Safe action endpoint for OpenClaw (draft only)\n\nThe agent never gets your Gmail login. It gets one webhook URL and one secret. n8n checks the request and does one narrow thing: it creates a Gmail **draft** that a person reviews and sends.\n\n**Setup (about 10 minutes)**\n1. **OpenClaw Request**: Authentication is **Header Auth**. Create a Header Auth credential, header name `X-Agent-Key`, value = a long random string. Use a secret only for this endpoint.\n2. **Check Request**: allowed action is `draft_email`. Optional: list your own domains in `ALLOWED_DOMAINS` so drafts can only go to them. Limits: subject 150, text 3,000 characters.\n3. **Create Gmail Draft**: connect your Gmail credential. It creates a draft, it never sends.\n4. **Publish** the workflow and give the agent the **Production URL**. Bad requests get a 400 with the reason, a wrong or missing key gets a 403 and never starts the workflow.\n\nRequest body:\n`{\"action\":\"draft_email\",\"to\":\"name@example.com\",\"subject\":\"...\",\"text\":\"...\",\"request_id\":\"...\"}`\n\nThis limits what the agent can do with Gmail. It does not protect anything else the agent can reach on its own machine.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 660,
+        "width": 560,
+        "color": 7
+      },
+      "id": "7546852d-b647-4292-bae1-f2b39d1964d0",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "openclaw-action",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "0e56e3e7-4a1a-4770-8369-6c585fb39a59",
+      "name": "OpenClaw Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "66919508-7fbd-4844-9965-8b4a72eb6773"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// One narrow action for the agent. Everything else is refused.\nconst ALLOWED_ACTIONS = ['draft_email'];\nconst ALLOWED_DOMAINS = [];        // e.g. ['yourcompany.com']; empty = any domain\nconst MAX_SUBJECT = 150;\nconst MAX_BODY = 3000;\n\nconst b = $json.body || {};\nconst errors = [];\nconst action = String(b.action || '').trim();\nif (!ALLOWED_ACTIONS.includes(action)) errors.push('action not allowed');\n\nconst to = String(b.to || '').trim().toLowerCase();\nif (!/^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(to)) errors.push('to is not one valid email address');\nelse if (ALLOWED_DOMAINS.length && !ALLOWED_DOMAINS.includes(to.split('@')[1])) errors.push('recipient domain not allowed');\n\nconst subject = String(b.subject || '').replace(/[\\r\\n]+/g, ' ').trim();\nif (!subject || subject.length > MAX_SUBJECT) errors.push(`subject missing or over ${MAX_SUBJECT} characters`);\n\nconst text = String(b.text || '').trim();\nif (!text || text.length > MAX_BODY) errors.push(`text missing or over ${MAX_BODY} characters`);\n\nreturn { json: {\n  valid: errors.length === 0,\n  reason: errors.join('; '),\n  action, to, subject, text,\n  request_id: String(b.request_id || '').slice(0, 64),\n} };"
+      },
+      "id": "ea1ec8c8-0700-4970-b43c-2bb26ac6d5d7",
+      "name": "Check Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "94c35e51-4d33-4c9f-a17f-88368e4c86f8",
+              "leftValue": "={{ $json.valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2ccdc8f0-5e5f-4b2a-a0db-a1f68bec6c3b",
+      "name": "Request Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.text }}",
+        "options": {
+          "sendTo": "={{ $json.to }}"
+        }
+      },
+      "id": "470d3b12-499e-4b1c-a01a-c121d9886f3e",
+      "name": "Create Gmail Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, draft_id: $json.id, request_id: $('Check Request').item.json.request_id } }}",
+        "options": {}
+      },
+      "id": "288318a5-dcff-49ce-a2cb-3d11ffaea31a",
+      "name": "Accepted 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        920,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, reason: $json.reason, request_id: $json.request_id } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "e92b78e8-52da-4346-8db1-dccb6317d2fd",
+      "name": "Rejected 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        680,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "OpenClaw Request": {
+      "main": [
+        [
+          {
+            "node": "Check Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Request": {
+      "main": [
+        [
+          {
+            "node": "Request Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Valid?": {
+      "main": [
+        [
+          {
+            "node": "Create Gmail Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Gmail Draft": {
+      "main": [
+        [
+          {
+            "node": "Accepted 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

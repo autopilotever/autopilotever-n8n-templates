@@ -1,0 +1,597 @@
+{
+  "name": "Pest control inquiry: instant reply and follow-up",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Pest control inquiry: instant reply, owner alert, one follow-up\n\n**Setup (about 20 minutes)**\n1. **New Inquiry** is a POST webhook for your site form (Header Auth recommended). Body fields: `name`, `phone`, `email`, `address`, `pest`, `source`, `sms_ok` (true only if the person ticked an SMS consent box).\n2. **Clean Lead** makes a lead_id and normalizes the phone to +1 format. Change the company name in **Shop Settings**.\n3. Google Sheet `Leads` with columns: lead_id, date, name, phone, email, address, pest, source, sms_ok, status, followed_up. Set status to `booked` or `opted_out` when that happens (or let your CRM do it).\n4. **Instant Text** only goes out when sms_ok is true. Twilio: your own number in From; US numbers need A2P 10DLC registration. The text has a STOP line.\n5. **Wait 4 Hours**, then **Still Open?** reads the row again: no follow-up when status is booked or opted_out.\n6. Keep treatment records and chemical details in your licensed field-service system, not in this sheet.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 820,
+        "width": 600,
+        "color": 7
+      },
+      "id": "341c91fe-9c41-4a57-ae53-209a51d2987d",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pest-inquiry",
+        "options": {}
+      },
+      "id": "2612b928-ca0e-463c-9bec-3a92c889594a",
+      "name": "New Inquiry",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "6880f46a-65ee-4d60-975d-25973fdfd2aa"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Normalize one inquiry from the site form.\nconst b = $json.body ?? {};\nconst digits = String(b.phone ?? '').replace(/\\D/g, '');\nconst phone = digits.length === 10 ? '+1' + digits : (digits.length === 11 && digits.startsWith('1') ? '+' + digits : '');\nconst sms = b.sms_ok === true || b.sms_ok === 'true' || b.sms_ok === 'on';\nreturn { json: {\n  lead_id: 'L' + Date.now().toString(36).toUpperCase(),\n  date: $now.toISODate(),\n  name: String(b.name ?? '').trim() || 'there',\n  phone,\n  email: String(b.email ?? '').trim().toLowerCase(),\n  address: String(b.address ?? '').trim(),\n  pest: String(b.pest ?? 'pest problem').trim().toLowerCase(),\n  source: b.source ?? 'website',\n  sms_ok: sms && phone !== '',\n  status: 'new',\n  followed_up: '',\n} };"
+      },
+      "id": "59716b62-c3ef-4679-b2a9-ce8018eea70a",
+      "name": "Clean Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "22f4d602-3b7d-4f54-b4c7-f9718a7b7db6",
+              "name": "company",
+              "value": "Your Pest Co",
+              "type": "string"
+            },
+            {
+              "id": "f473606e-08cd-4d9c-afa2-00277af0c074",
+              "name": "owner_email",
+              "value": "you@yourcompany.com",
+              "type": "string"
+            },
+            {
+              "id": "dbe076fc-ce84-4c17-b916-42631d41518b",
+              "name": "booking_link",
+              "value": "https://example.com/book",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      },
+      "id": "1c537d19-87c5-49ac-8cb0-2ecb3c4b7070",
+      "name": "Shop Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.lead_id }}",
+            "date": "={{ $json.date }}",
+            "name": "={{ $json.name }}",
+            "phone": "={{ $json.phone }}",
+            "email": "={{ $json.email }}",
+            "address": "={{ $json.address }}",
+            "pest": "={{ $json.pest }}",
+            "source": "={{ $json.source }}",
+            "sms_ok": "={{ $json.sms_ok }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pest",
+              "displayName": "pest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sms_ok",
+              "displayName": "sms_ok",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "000aedb5-3076-4b4e-9d63-f6967a286380",
+      "name": "Log Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Shop Settings').item.json.owner_email }}",
+        "subject": "=New {{ $('Clean Lead').item.json.pest }} inquiry: {{ $('Clean Lead').item.json.name }}",
+        "emailType": "text",
+        "message": "={{ $('Clean Lead').item.json.name }}, {{ $('Clean Lead').item.json.phone }}, {{ $('Clean Lead').item.json.email }}\nAddress: {{ $('Clean Lead').item.json.address }}\nPest: {{ $('Clean Lead').item.json.pest }}\nSource: {{ $('Clean Lead').item.json.source }}\nLead ID: {{ $('Clean Lead').item.json.lead_id }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d99e3b60-99da-4d93-bdb6-70c5723ee33f",
+      "name": "Alert Owner",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -200
+      ],
+      "webhookId": "d84806b6-9168-4a6d-aee1-73f3121c2b64"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "3c87281d-b312-4277-97e1-d4be0fd250d6",
+              "leftValue": "={{ $('Clean Lead').item.json.sms_ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b61162c1-4eee-41a2-b2df-66242df49e60",
+      "name": "SMS Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+15550000000",
+        "to": "={{ $('Clean Lead').item.json.phone }}",
+        "message": "=Hi {{ $('Clean Lead').item.json.name }}, thanks for contacting {{ $('Shop Settings').item.json.company }} about {{ $('Clean Lead').item.json.pest }}. Pick a time for your free inspection: {{ $('Shop Settings').item.json.booking_link }} Reply STOP to opt out.",
+        "options": {}
+      },
+      "id": "fe1e9c20-8bae-494f-b0cb-6ce075099712",
+      "name": "Instant Text",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 4,
+        "unit": "hours"
+      },
+      "id": "3d361b9f-c5b3-4bb9-8ed2-b1c820559626",
+      "name": "Wait 4 Hours",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        0
+      ],
+      "webhookId": "da045f5b-2012-49a9-92a3-7b95cd7a2119"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "lead_id",
+              "lookupValue": "={{ $('Clean Lead').item.json.lead_id }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "8d58d509-7375-4c4d-ba42-c25fba2c64aa",
+      "name": "Get Lead Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1540,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "dfe9016f-1ea0-46e8-bbdf-9ccb7152e639",
+              "leftValue": "={{ String($json.status ?? '').toLowerCase() }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "booked"
+            },
+            {
+              "id": "f70a62b5-5aaf-48df-8437-56fcc4a4ec27",
+              "leftValue": "={{ String($json.status ?? '').toLowerCase() }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "opted_out"
+            },
+            {
+              "id": "3bf6eace-437a-43ef-91c2-e79281c3ae00",
+              "leftValue": "={{ $json.lead_id }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dff080e9-d34d-4a0b-bc53-f6c7869c3d4c",
+      "name": "Still Open?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+15550000000",
+        "to": "={{ $('Clean Lead').item.json.phone }}",
+        "message": "=Hi {{ $('Clean Lead').item.json.name }}, just checking in from {{ $('Shop Settings').item.json.company }}. Still need help with {{ $('Clean Lead').item.json.pest }}? Book here: {{ $('Shop Settings').item.json.booking_link }} Reply STOP to opt out.",
+        "options": {}
+      },
+      "id": "b9949917-381e-4c03-b3d8-0e13a4989677",
+      "name": "Follow-up Text",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $('Clean Lead').item.json.lead_id }}",
+            "followed_up": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "lead_id"
+          ],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followed_up",
+              "displayName": "followed_up",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "460c4b49-4371-45c0-bf28-7f972b65fbc2",
+      "name": "Mark Followed Up",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2200,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "New Inquiry": {
+      "main": [
+        [
+          {
+            "node": "Clean Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Lead": {
+      "main": [
+        [
+          {
+            "node": "Shop Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shop Settings": {
+      "main": [
+        [
+          {
+            "node": "Log Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Lead": {
+      "main": [
+        [
+          {
+            "node": "Alert Owner",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "SMS Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SMS Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Instant Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instant Text": {
+      "main": [
+        [
+          {
+            "node": "Wait 4 Hours",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 4 Hours": {
+      "main": [
+        [
+          {
+            "node": "Get Lead Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Lead Row": {
+      "main": [
+        [
+          {
+            "node": "Still Open?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still Open?": {
+      "main": [
+        [
+          {
+            "node": "Follow-up Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Follow-up Text": {
+      "main": [
+        [
+          {
+            "node": "Mark Followed Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

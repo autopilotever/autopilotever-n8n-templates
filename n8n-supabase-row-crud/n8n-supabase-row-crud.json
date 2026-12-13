@@ -1,0 +1,280 @@
+{
+  "name": "Supabase rows: create, find, update, get, delete",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Supabase rows: create, find, update, get, delete\n\n**Setup (about 10 minutes)**\n1. In Supabase > SQL Editor create the table:\n```\ncreate table public.leads (\n  id bigint generated always as identity primary key,\n  email text not null unique,\n  name text,\n  status text default 'new',\n  created_at timestamptz default now()\n);\nalter table public.leads enable row level security;\ngrant select, insert, update, delete on public.leads to service_role;\n```\nNew tables are not always exposed to the Data API by default any more: if n8n gets \"permission denied for table leads\", run the grant line.\n2. Supabase credential: **Host** = your Project URL, **Secret Key** = a secret key from Project Settings > API Keys (it bypasses Row Level Security, keep it in n8n only).\n3. All Supabase nodes use table `leads` (typed as an expression, so it works before the credential loads the table list). **Delete Lead** is deactivated on purpose: activate it only when you want the test row removed.\n4. **Find Lead** and **Mark Contacted** use Must Match = All, so every condition has to match.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 660,
+        "width": 540,
+        "color": 7
+      },
+      "id": "99200c37-0288-4639-b00d-795d9985ae6f",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a7a40df2-63e7-4715-be01-ab391200ea38",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8f4f6c8a-1345-48ae-a2e0-258952db46ea",
+              "name": "email",
+              "value": "test.lead@example.com",
+              "type": "string"
+            },
+            {
+              "id": "9a8d7da0-ce9a-4ef7-a2e6-525d89da8615",
+              "name": "name",
+              "value": "Test Lead",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "50bf7b53-d68d-4139-8b06-429cc2b5dbe9",
+      "name": "Sample Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "tableId": "=leads",
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "=email",
+              "fieldValue": "={{ $json.email }}"
+            },
+            {
+              "fieldId": "=name",
+              "fieldValue": "={{ $json.name }}"
+            }
+          ]
+        }
+      },
+      "id": "c2e1b615-aa1f-4fbd-b418-f59d93f27d40",
+      "name": "Create Lead",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "=leads",
+        "returnAll": false,
+        "limit": 10,
+        "orderBy": "created_at.desc",
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "=email",
+              "condition": "eq",
+              "keyValue": "={{ $json.email }}"
+            },
+            {
+              "keyName": "=status",
+              "condition": "eq",
+              "keyValue": "new"
+            }
+          ]
+        }
+      },
+      "id": "3a4622f0-f62d-4f80-967f-44c269e5a9b9",
+      "name": "Find Lead",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "=leads",
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "=id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "=status",
+              "fieldValue": "contacted"
+            }
+          ]
+        }
+      },
+      "id": "d544db1b-5c91-4189-8eab-fd652501eb4c",
+      "name": "Mark Contacted",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "=leads",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "=id",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "67deaece-ad92-4837-8c52-21d9f83a68c4",
+      "name": "Get Lead",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "tableId": "=leads",
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "=id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "f97fcb71-3831-42ec-9eab-764111435200",
+      "name": "Delete Lead",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        0
+      ],
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Sample Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Lead": {
+      "main": [
+        [
+          {
+            "node": "Create Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Lead": {
+      "main": [
+        [
+          {
+            "node": "Find Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Lead": {
+      "main": [
+        [
+          {
+            "node": "Mark Contacted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Contacted": {
+      "main": [
+        [
+          {
+            "node": "Get Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Lead": {
+      "main": [
+        [
+          {
+            "node": "Delete Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

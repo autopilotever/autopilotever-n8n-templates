@@ -1,0 +1,167 @@
+{
+  "name": "Request form to Jira issue with a Slack alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Request form to Jira issue, with a Slack alert\n\n**Setup (about 15 minutes)**\n1. **New Request** is a POST webhook for your form or internal tool. Body fields: `title`, `details`, `requester`. Add Header Auth before you go live.\n2. **Clean Request** trims the text and holds your Jira site URL (`jira_site`, e.g. `https://your-domain.atlassian.net`) for the link in Slack.\n3. **Create Jira Issue**: Jira Version = Cloud uses a Jira Software Cloud API credential (Email, API Token, Domain). Create the token at id.atlassian.com > Security > API tokens. Self-hosted Jira: pick Server (Self Hosted) or Server Pat (Self Hosted).\n4. Pick **Project** and **Issue Type** from the lists. Summary and Description come from the form.\n5. **Post to Slack** sends the new issue key and link to `#eng-requests` (change the channel).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 580,
+        "color": 7
+      },
+      "id": "3f83a66e-ce51-4b5e-9963-f76ba358eff2",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "jira-request",
+        "options": {}
+      },
+      "id": "5eaa4cf1-3958-47ef-9e57-407ddf66f237",
+      "name": "New Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "d371668c-264e-45ff-8680-80e608640ba7"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "76c65446-8df4-461a-aa99-4e3e80fab9b9",
+              "name": "summary",
+              "value": "={{ ($json.body.title ?? \"\").trim().slice(0, 250) }}",
+              "type": "string"
+            },
+            {
+              "id": "84bcc154-825e-4953-8606-d836bacf7ecb",
+              "name": "description",
+              "value": "={{ ($json.body.details ?? \"\").trim() }}\n\nRequested by: {{ $json.body.requester ?? \"unknown\" }}",
+              "type": "string"
+            },
+            {
+              "id": "2ae10a1b-95c2-49af-bccd-6dbb16f23cf6",
+              "name": "jira_site",
+              "value": "https://your-domain.atlassian.net",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "94586100-a7de-4708-8915-8f3e189f8fcd",
+      "name": "Clean Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jiraVersion": "cloud",
+        "resource": "issue",
+        "operation": "create",
+        "project": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "issueType": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "summary": "={{ $json.summary }}",
+        "additionalFields": {
+          "description": "={{ $json.description }}"
+        }
+      },
+      "id": "8e981898-159b-43b0-bfb4-2fdc52257eac",
+      "name": "Create Jira Issue",
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#eng-requests",
+          "mode": "name"
+        },
+        "text": "=New Jira issue {{ $json.key }}: {{ $('Clean Request').item.json.summary }}\n{{ $('Clean Request').item.json.jira_site }}/browse/{{ $json.key }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "c2363f57-9a8d-4b54-a1f9-1fd6a6b2cf8b",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "New Request": {
+      "main": [
+        [
+          {
+            "node": "Clean Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Request": {
+      "main": [
+        [
+          {
+            "node": "Create Jira Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Jira Issue": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

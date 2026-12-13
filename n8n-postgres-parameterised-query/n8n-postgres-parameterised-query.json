@@ -1,0 +1,270 @@
+{
+  "name": "Parameterised Postgres query",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Parameterised query (no SQL injection)\n\n**Setup (about 5 minutes)**\n1. Uses the `contacts` table from the upsert template.\n2. **Find Contact** (Execute Query): the query uses `$1`, and Options > **Query Parameters** holds `{{ [ $json.email ] }}`. n8n sends the value separately, so an apostrophe or a comma in the value cannot break or change the SQL. Never paste `{{ $json.email }}` inside the query text.\n3. A SELECT with no matching rows returns no items, which would stop the workflow. **Always Output Data** (node Settings) is on, so an empty item goes on to **Contact Found?**.\n4. **Find by Company** shows a dynamic IN list: one `$n` per value, built from an array.\n5. Add your Postgres credential to both Postgres nodes.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 600,
+        "width": 500,
+        "color": 7
+      },
+      "id": "c57bcc46-d5ca-453b-adb2-cac3f60e7106",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -380
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a41f9493-fb22-443d-951c-7d4ead1e05b1",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f25c9307-5e6b-49b5-b6ae-a1bd9a2395e3",
+              "name": "email",
+              "value": "ben@example.com",
+              "type": "string"
+            },
+            {
+              "id": "2f3cb5bd-4194-48a7-bbda-b0888e06d31d",
+              "name": "companies",
+              "value": "={{ [\"Sample Co\", \"O'Neil & Sons, Ltd\"] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5f373ddc-b1c5-44f9-a0d4-e948eaa530c9",
+      "name": "Search Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, email, name, company FROM contacts WHERE email = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.email ] }}"
+        }
+      },
+      "id": "a379de9f-4402-43d1-b70e-5eb483840a36",
+      "name": "Find Contact",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "4f85b0ad-0b30-4e8e-a8fb-1ac26a614c2b",
+              "leftValue": "={{ $json.id }}",
+              "operator": {
+                "type": "number",
+                "operation": "exists",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      },
+      "id": "e764862d-5a0b-489a-8e13-737908e2ec71",
+      "name": "Contact Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6aceba5e-9edc-455b-96fd-f28ce5581374",
+              "name": "status",
+              "value": "found",
+              "type": "string"
+            },
+            {
+              "id": "484785e8-4c10-4e8d-93be-0ded0fa61dc0",
+              "name": "contact_id",
+              "value": "={{ $json.id }}",
+              "type": "number"
+            },
+            {
+              "id": "f309f168-b50d-4752-bddc-3efaa40d826f",
+              "name": "name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f039c70b-22b7-4781-85c9-4d74611d2666",
+      "name": "Found",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        900,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "=SELECT email, company FROM contacts WHERE company IN ({{ $('Search Input').first().json.companies.map((c, i) => '$' + (i + 1)).join(', ') }});",
+        "options": {
+          "queryReplacement": "={{ $('Search Input').first().json.companies }}"
+        }
+      },
+      "id": "d47cc316-72bf-4575-a159-60c511c08244",
+      "name": "Find by Company",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        -100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5f9a1bb5-8082-4bc0-a548-10e77b3e8c27",
+              "name": "status",
+              "value": "not_found",
+              "type": "string"
+            },
+            {
+              "id": "7fc4efae-e3cb-43ac-ba1d-512218c3fc4f",
+              "name": "email",
+              "value": "={{ $('Search Input').first().json.email }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "201bb1e6-cd83-4286-92bc-49d05b14234f",
+      "name": "Not Found",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        900,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Search Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Input": {
+      "main": [
+        [
+          {
+            "node": "Find Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Contact": {
+      "main": [
+        [
+          {
+            "node": "Contact Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contact Found?": {
+      "main": [
+        [
+          {
+            "node": "Found",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Found": {
+      "main": [
+        [
+          {
+            "node": "Find by Company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

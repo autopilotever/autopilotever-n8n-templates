@@ -1,0 +1,310 @@
+{
+  "name": "Dedupe gate with an n8n data table",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Dedupe gate with an n8n data table (no Google Sheets)\n\nEvery incoming item has a unique key (an order ID, a form ID, an email). The workflow lets an item through only the first time it sees that key, and remembers it in a data table.\n\n**Setup (about 5 minutes)**\n1. Run **Create Table (run once)** one time with the test button. It creates the data table `seen_items` (columns item_key, email, source) in this project. Reuse Existing Tables is on, so a second run does nothing.\n2. **Incoming Item** is a POST webhook. Send JSON with `key`, `email`, `source`. Add Header Auth before you go live.\n3. **First Time Seen?** = Data table > If Row Does Not Exist, matching item_key. Only new keys go on.\n4. **Remember Key** inserts the key, so the next call with the same key stops at step 3.\n5. Put your real work after **New Item Only** (CRM, email, Slack).\n\nNote: duplicates inside ONE call (same key twice in one batch) both pass, because the check runs for all items before the insert. Send one item per call, or add a Remove Duplicates node before the check.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 760,
+        "width": 580,
+        "color": 7
+      },
+      "id": "15ab27d6-33d8-4496-8981-4c16a674aa49",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -560
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "59ef09ba-9ba2-49db-b308-c3a68329b64e",
+      "name": "Create Table (run once)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "seen_items",
+        "columns": {
+          "column": [
+            {
+              "name": "item_key",
+              "type": "string"
+            },
+            {
+              "name": "email",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "a6b15e7d-9a47-480b-a6c8-5bcef22001ed",
+      "name": "Create seen_items Table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dedupe-gate",
+        "options": {}
+      },
+      "id": "0710ab62-8a1e-45ae-9f00-09b54c59dc3b",
+      "name": "Incoming Item",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "0e4e6ca2-3bb2-41ed-98b2-70780ef1c434"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "715b461f-8f82-4fdd-b694-d2c65488286c",
+              "name": "item_key",
+              "value": "={{ String($json.body.key ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "46b2055c-8b7b-4b7d-8dc6-288d8e7a27d0",
+              "name": "email",
+              "value": "={{ String($json.body.email ?? '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "f08c948b-2e47-454f-b84d-832154d45ddb",
+              "name": "source",
+              "value": "={{ $json.body.source ?? 'webhook' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9d001ad7-4ec0-4cc6-88e6-d51db76d1d16",
+      "name": "Clean Item",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "value": "seen_items",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "item_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.item_key }}"
+            }
+          ]
+        }
+      },
+      "id": "941bf0e0-04d0-4c75-a951-5579e4fa6aba",
+      "name": "First Time Seen?",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "seen_items",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "item_key": "={{ $json.item_key }}",
+            "email": "={{ $json.email }}",
+            "source": "={{ $json.source }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "item_key",
+              "displayName": "item_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b4b2b9b7-c887-40e9-91be-7c7f8921cd46",
+      "name": "Remember Key",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8dab8da3-a29d-4dae-9911-9710a27e9b1f",
+              "name": "item_key",
+              "value": "={{ $json.item_key }}",
+              "type": "string"
+            },
+            {
+              "id": "41c1122e-d925-4408-9a1f-3c3206b02524",
+              "name": "email",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "9ab31275-3c09-424e-bb4b-bcdf74e95f52",
+              "name": "is_new",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "36c38c77-5609-4536-9039-c5716c206de2",
+      "name": "New Item Only",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        960,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Create Table (run once)": {
+      "main": [
+        [
+          {
+            "node": "Create seen_items Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Incoming Item": {
+      "main": [
+        [
+          {
+            "node": "Clean Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Item": {
+      "main": [
+        [
+          {
+            "node": "First Time Seen?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First Time Seen?": {
+      "main": [
+        [
+          {
+            "node": "Remember Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember Key": {
+      "main": [
+        [
+          {
+            "node": "New Item Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,183 @@
+{
+  "name": "Salesforce lead status alert (Trigger + full record)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Salesforce lead status alert (Trigger + full record)\n\nThe Salesforce Trigger polls for updated leads but returns only a few default fields (Id, Company, FirstName, LastName, address, Email, Status, LastModifiedDate). **Get Full Lead** reads the whole record so later nodes can use Phone, Lead Source or your custom fields.\n\n**Setup (about 10 minutes)**\n1. Connect your **Salesforce** credential on both Salesforce nodes.\n2. **Lead Updated** polls every 5 minutes (about 288 queries a day). Every Minute is about 1,440.\n3. **Status Is Qualified**: `Qualified` is an example. Type the exact value from your org's Lead Status list.\n4. **Alert Once per Status** remembers Id + Status across runs, so later edits to the same lead do not repeat the alert.\n5. Pick your channel in **Notify Sales**.\n6. **Publish** the workflow. The first poll starts from now: older edits are not fetched.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 620,
+        "width": 560,
+        "color": 7
+      },
+      "id": "22a90b49-b64a-429d-a6ab-519ad19ce6bc",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "triggerOn": "leadUpdated"
+      },
+      "id": "4d83ff39-2241-43f1-a550-1caf0ede1df2",
+      "name": "Lead Updated",
+      "type": "n8n-nodes-base.salesforceTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "get",
+        "leadId": "={{ $json.Id }}"
+      },
+      "id": "9cc97be6-6855-46a4-bd75-4efc2c4f9cda",
+      "name": "Get Full Lead",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "6dd775ae-a04d-4ddb-87ca-9ac06ed35618",
+              "leftValue": "={{ $json.Status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "Qualified"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6fbc03a7-ee88-408b-8c7b-acaba0a2e1ff",
+      "name": "Status Is Qualified",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.Id }}|{{ $json.Status }}",
+        "options": {}
+      },
+      "id": "15fc6ee1-a9d8-44ef-9532-78326e21a9d5",
+      "name": "Alert Once per Status",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "=Lead qualified: {{ $json.FirstName }} {{ $json.LastName }} at {{ $json.Company }}. Email {{ $json.Email }}, phone {{ $json.Phone || \"none\" }}, source {{ $json.LeadSource || \"not set\" }}.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "bbb35077-5f2c-40f4-844f-ee7821b056a7",
+      "name": "Notify Sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        960,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Lead Updated": {
+      "main": [
+        [
+          {
+            "node": "Get Full Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Full Lead": {
+      "main": [
+        [
+          {
+            "node": "Status Is Qualified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status Is Qualified": {
+      "main": [
+        [
+          {
+            "node": "Alert Once per Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Once per Status": {
+      "main": [
+        [
+          {
+            "node": "Notify Sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,247 @@
+{
+  "name": "Call one MCP tool as a workflow step (MCP Client node)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Call one MCP tool as a workflow step (MCP Client node)\n\n**Setup (about 10 minutes)**\n1. **Check Order via MCP**: paste your server's URL into **MCP Endpoint URL** (include `https://`). Server Transport stays **HTTP Streamable** unless your server only speaks SSE.\n2. **Authentication** is Bearer Auth: create a Bearer Auth credential with the token your MCP server expects. If you use the n8n MCP Server Trigger as the server, it is the same token you set there.\n3. **Tool**: pick the tool From List (n8n loads the server's tools) or type its exact name. An n8n MCP Server Trigger lists a tool under its node name with spaces turned into underscores, for example `Check_Order_Status`.\n4. **Input Mode** is JSON: the arguments object is built from `orderId`. Match the keys to your tool's input schema.\n5. The node calls the tool once per input item. Ten items = ten tool calls, so be careful with write tools.\n6. **Read Result**: text that is valid JSON arrives already parsed. An n8n MCP server returns the sub-workflow's items as a list, other servers may send one object, so the expression takes the first entry either way. Rename `status` to the field your tool returns.\n7. On Error = continue (using error output): a failed tool call goes to **Tool Failed** with `error.message`. A connection failure (wrong URL or token) leaves the node on its success output with no `content`, so **Got a Result?** sends that item to Tool Failed too.\n\nRead-only example. Replace **Order Input** with your real trigger.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 540,
+        "color": 7
+      },
+      "id": "8a3ba2d1-c82b-46a1-af85-fd8bcf1c0cd2",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1cbf8f0c-6715-451f-b15f-c5a31bc78a11",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "806e800a-0d9c-4bca-a192-acfb20c43458",
+              "name": "orderId",
+              "value": "1042",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aa5e73ae-d540-4300-abf2-bd674a7deeae",
+      "name": "Order Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "",
+        "authentication": "bearerAuth",
+        "tool": {
+          "__rl": true,
+          "value": "Check_Order_Status",
+          "mode": "id"
+        },
+        "inputMode": "json",
+        "jsonInput": "={{ JSON.stringify({ orderId: $json.orderId }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "c5c01229-331e-491d-abb3-85860a8cd2b8",
+      "name": "Check Order via MCP",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "375f4924-e596-4641-a72b-10ef7928fa6c",
+              "leftValue": "={{ $json.content }}",
+              "rightValue": "",
+              "operator": {
+                "type": "array",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a3f82e88-b791-4161-aee6-2b364765059d",
+      "name": "Got a Result?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        700,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fe5b76bb-e6a2-4831-a22b-15b4a7fa4ed1",
+              "name": "order",
+              "value": "={{ [].concat($json.content[0].text)[0] }}",
+              "type": "object"
+            },
+            {
+              "id": "725ad050-deb4-4de1-a029-a31b093c1f2d",
+              "name": "status",
+              "value": "={{ [].concat($json.content[0].text)[0].status }}",
+              "type": "string"
+            },
+            {
+              "id": "f5e94e32-151f-46ed-84ca-ffc815b91539",
+              "name": "checked_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dd3bdf49-6d4c-4e16-a1b1-052803edbff8",
+      "name": "Read Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        940,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "827ef183-866e-42e0-acfb-c9e564422b97",
+              "name": "orderId",
+              "value": "={{ $('Order Input').item.json.orderId }}",
+              "type": "string"
+            },
+            {
+              "id": "3ef3c303-1c61-45ff-bce7-011650641cf6",
+              "name": "error",
+              "value": "={{ $json.error?.message ?? 'No result: the MCP server could not be reached. Open the MCP Client node in the execution for the reason.' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0857c366-09b2-4ee4-9131-bf83cb3682d2",
+      "name": "Tool Failed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        940,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Order Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Input": {
+      "main": [
+        [
+          {
+            "node": "Check Order via MCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Order via MCP": {
+      "main": [
+        [
+          {
+            "node": "Got a Result?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Got a Result?": {
+      "main": [
+        [
+          {
+            "node": "Read Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

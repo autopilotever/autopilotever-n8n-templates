@@ -1,0 +1,387 @@
+{
+  "name": "Pest control service reminders and renewals",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Recurring service reminders and plan renewals\n\nRuns every morning. No long Wait nodes: the dates live in a sheet, so nothing is lost when n8n restarts or prunes old executions.\n\n**Setup (about 15 minutes)**\n1. Google Sheet `Service Plans` with columns: plan_id, name, phone, email, sms_ok, plan, next_visit, renewal_date, visit_reminded, renewal_reminded, status. Dates as YYYY-MM-DD.\n2. **Pick Reminders** finds visits in 2 days (not reminded for that date yet) and renewals in 30 days (not reminded yet). Rows with status `cancelled` or `opted_out` are skipped.\n3. Visit reminders go by text when sms_ok is true, else by email. Renewal notices go by email.\n4. **Stamp Reminder** writes the date it reminded for, so a re-run on the same day sends nothing twice.\n5. Set the workflow timezone in Settings (this template uses America/New_York).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 760,
+        "width": 580,
+        "color": 7
+      },
+      "id": "f264c6c5-4c20-480a-bf28-4ce0cbb7fb78",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -600
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "544e1f56-2ea6-4c4f-8f17-6b5231628616",
+      "name": "Every Morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "be3319b2-11e9-42f7-95d9-7ca4d0afcc0e",
+      "name": "Get Service Plans",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Which plans need a reminder today? Dates are YYYY-MM-DD in the sheet.\nconst today = $now.startOf('day');\nconst days = d => { const t = DateTime.fromISO(String(d ?? '')); return t.isValid ? Math.round(t.startOf('day').diff(today, 'days').days) : null; };\nconst out = [];\nfor (const { json: r } of $input.all()) {\n  const status = String(r.status ?? '').toLowerCase();\n  if (['cancelled', 'opted_out'].includes(status)) continue;\n  const sms = String(r.sms_ok).toLowerCase() === 'true' && String(r.phone ?? '').startsWith('+');\n  if (days(r.next_visit) === 2 && String(r.visit_reminded ?? '') !== String(r.next_visit)) {\n    out.push({ json: { ...r, kind: 'visit', channel: sms ? 'sms' : 'email', stamp_col: 'visit_reminded', stamp: String(r.next_visit) } });\n  }\n  if (days(r.renewal_date) === 30 && String(r.renewal_reminded ?? '') !== String(r.renewal_date)) {\n    out.push({ json: { ...r, kind: 'renewal', channel: 'email', stamp_col: 'renewal_reminded', stamp: String(r.renewal_date) } });\n  }\n}\nreturn out;"
+      },
+      "id": "6e851faf-9dbb-40dd-aaa5-c93ad13e0deb",
+      "name": "Pick Reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "6bfbba4a-13c0-420b-a0fa-664881727547",
+                    "leftValue": "={{ $json.kind + \"-\" + $json.channel }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "visit-sms"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Visit by text"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "0c891b09-cdf6-4da8-a736-ed926daf6749",
+                    "leftValue": "={{ $json.kind + \"-\" + $json.channel }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "visit-email"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Visit by email"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "471612ad-6021-49b3-8194-141311252589",
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "renewal"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Renewal"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8e33f7e7-30d0-4fc6-8b60-5caf13787184",
+      "name": "Reminder Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+15550000000",
+        "to": "={{ $json.phone }}",
+        "message": "=Hi {{ $json.name }}, your {{ $json.plan }} service is on {{ $json.next_visit }}. Please keep pets inside and gates unlocked. Reply to reschedule, or STOP to opt out.",
+        "options": {}
+      },
+      "id": "636ca8a7-54d7-4c65-a178-82773529d7c3",
+      "name": "Visit Text",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        900,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Your pest service on {{ $json.next_visit }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.name }},\n\nYour {{ $json.plan }} service is on {{ $json.next_visit }}. Please keep pets inside and gates unlocked. Reply to this email to reschedule.\n\n[Your company]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e0fd8910-f870-40bc-bef2-99567333104b",
+      "name": "Visit Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        0
+      ],
+      "webhookId": "bf11473f-a6f6-4040-aca6-0438c2e80c41"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Your {{ $json.plan }} plan renews on {{ $json.renewal_date }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.name }},\n\nYour {{ $json.plan }} plan renews on {{ $json.renewal_date }}. Nothing to do if you want to keep it. Reply to this email with any changes.\n\n[Your company]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b9276354-9cdf-4ac7-8581-c5d6375b4f3d",
+      "name": "Renewal Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        200
+      ],
+      "webhookId": "e1443f1f-27ae-4d0a-bb3a-43773840050c"
+    },
+    {
+      "parameters": {
+        "jsCode": "// One row per reminder sent: plan_id + only the column to stamp, so the other date stays as it is.\nreturn $input.all().map((item, i) => {\n  const r = $('Pick Reminders').itemMatching(i).json;\n  return { json: { plan_id: r.plan_id, [r.stamp_col]: r.stamp } };\n});"
+      },
+      "id": "ff49ce73-ac6b-4189-b649-04adfa0aaf14",
+      "name": "Stamp Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "plan_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "88a18dce-36f2-40e1-9660-191c24d3280e",
+      "name": "Stamp Reminder",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1360,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every Morning": {
+      "main": [
+        [
+          {
+            "node": "Get Service Plans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Service Plans": {
+      "main": [
+        [
+          {
+            "node": "Pick Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Reminders": {
+      "main": [
+        [
+          {
+            "node": "Reminder Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminder Type": {
+      "main": [
+        [
+          {
+            "node": "Visit Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Visit Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Renewal Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visit Text": {
+      "main": [
+        [
+          {
+            "node": "Stamp Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visit Email": {
+      "main": [
+        [
+          {
+            "node": "Stamp Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Renewal Email": {
+      "main": [
+        [
+          {
+            "node": "Stamp Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stamp Data": {
+      "main": [
+        [
+          {
+            "node": "Stamp Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

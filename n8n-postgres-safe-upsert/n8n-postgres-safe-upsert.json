@@ -1,0 +1,235 @@
+{
+  "name": "Safe upsert into Postgres",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Safe upsert into Postgres\n\n**Setup (about 10 minutes)**\n1. Create the table once (any SQL client, or a Postgres node with Execute Query):\n```\nCREATE TABLE contacts (\n  id serial PRIMARY KEY,\n  email text NOT NULL UNIQUE,\n  name text,\n  company text,\n  updated_at timestamptz DEFAULT now()\n);\n```\nInsert or Update needs a UNIQUE or PRIMARY KEY constraint on the match column (email here).\n2. **Upsert Contacts** and **Read Contacts**: add your Postgres credential (Host, Database, User, Password, Port, SSL).\n3. **Sample Contacts** makes 3 test rows, one email twice. **Remove Repeated Emails** drops the repeat so one run never sends the same key twice.\n4. Run it twice: the second run updates the rows instead of adding new ones.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 620,
+        "width": 500,
+        "color": 7
+      },
+      "id": "83099ef4-3658-4b7b-a2e4-fb3c35d45bb4",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -400
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "d2dedf96-915d-434d-b90b-0868ac2dd70f",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Dummy contacts. Replace with your real source (form, CRM, sheet).\nreturn [\n  { json: { email: 'ana@example.com', name: 'Ana Test', company: 'Sample Co' } },\n  { json: { email: 'ben@example.com', name: 'Ben Test', company: \"O'Neil & Sons, Ltd\" } },\n  { json: { email: 'ana@example.com', name: 'Ana Test (repeat)', company: 'Sample Co' } },\n].map(i => ({ json: { ...i.json, email: i.json.email.trim().toLowerCase() } }));"
+      },
+      "id": "165884d0-3e9b-499d-a135-76a49895e087",
+      "name": "Sample Contacts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "compare": "selectedFields",
+        "fieldsToCompare": "email",
+        "options": {}
+      },
+      "id": "9c1e66b1-70a5-4e35-b016-5fd8b9b43471",
+      "name": "Remove Repeated Emails",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "contacts",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $json.email }}",
+            "name": "={{ $json.name }}",
+            "company": "={{ $json.company }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "email"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "61712e85-270a-4862-abd9-f97da5c83491",
+      "name": "Upsert Contacts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "contacts",
+          "mode": "name"
+        },
+        "returnAll": true,
+        "sort": {
+          "values": [
+            {
+              "column": "email",
+              "direction": "ASC"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2b819af-2679-4267-a7f4-c0699a9674be",
+      "name": "Read Contacts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        900,
+        0
+      ],
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Sample Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Contacts": {
+      "main": [
+        [
+          {
+            "node": "Remove Repeated Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Repeated Emails": {
+      "main": [
+        [
+          {
+            "node": "Upsert Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Contacts": {
+      "main": [
+        [
+          {
+            "node": "Read Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

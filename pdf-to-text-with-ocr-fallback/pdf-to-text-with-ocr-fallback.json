@@ -1,0 +1,289 @@
+{
+  "name": "PDF to text with an OCR fallback",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## PDF to text with an OCR fallback\n\n**Extract From PDF** reads the text layer for free. Scanned PDFs have no text layer: the node gives no error, the text is only line breaks. **Scanned PDF?** checks the trimmed text and sends only those files to OCR, so you pay for OCR pages only when you need them.\n\n**Setup (about 5 minutes)**\n1. **Upload PDF**: one file field labelled \"Invoice PDF\". n8n names the file `Invoice_PDF` (label with non-letters turned into `_`). If you rename the label or set a Field Name, change **Input Binary Field** in Extract PDF Text and Mistral OCR to match.\n2. **Extract PDF Text** keeps Source = Both, so the file is still there for the OCR branch.\n3. **Mistral OCR**: connect your own Mistral AI credential. The file is sent to Mistral (paid per page; files up to 50 MB and 1,000 pages).\n4. Both branches end with the same fields: `text`, `method`, `pages`. Add your next step after them.\n5. Locked or broken files go to **Could Not Read PDF** with the error. Add a password in Options if your PDFs are protected.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 560,
+        "color": 7
+      },
+      "id": "cee8cd1d-1793-46a0-b7ce-02a1cce8091e",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Upload a PDF",
+        "formDescription": "We read the text from your PDF.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Invoice PDF",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "8937cde4-7743-4228-b75d-f534aeaa435e",
+      "name": "Upload PDF",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "2bd7c474-c265-4946-9229-63cb3319b272"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "Invoice_PDF",
+        "options": {
+          "keepSource": "both"
+        }
+      },
+      "id": "04636b0d-b86b-4872-8538-7df0315d9ab0",
+      "name": "Extract PDF Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "0dac1088-43ef-48f2-a579-db237f76fbd2",
+              "leftValue": "={{ ($json.text ?? \"\").trim() }}",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9cae2ad1-c645-490c-b4e7-aa55e6dffcf5",
+      "name": "Scanned PDF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        500,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "extractText",
+        "model": "mistral-ocr-latest",
+        "documentType": "document_url",
+        "inputType": "binary",
+        "binaryProperty": "Invoice_PDF",
+        "options": {}
+      },
+      "id": "87400fbe-f729-41b8-a424-fc49a27ddaa1",
+      "name": "Mistral OCR",
+      "type": "n8n-nodes-base.mistralAi",
+      "typeVersion": 1,
+      "position": [
+        740,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a5674b81-573f-4745-b37e-6e2998df1182",
+              "name": "text",
+              "value": "={{ $json.extractedText }}",
+              "type": "string"
+            },
+            {
+              "id": "8990dc90-a359-47e5-8dd4-ea359b3d0375",
+              "name": "method",
+              "value": "ocr",
+              "type": "string"
+            },
+            {
+              "id": "ee6fd253-bd2f-4afb-9d0a-1df9d73268e5",
+              "name": "pages",
+              "value": "={{ $json.pageCount }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e95f59aa-1bf6-4850-bcae-83c120745354",
+      "name": "OCR Text",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        980,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1b88aef-81c6-4dac-befb-b842baaaeb5e",
+              "name": "text",
+              "value": "={{ $json.text.trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "2d0ec1c1-e57e-4c07-a61b-c4661f3b2a29",
+              "name": "method",
+              "value": "text layer",
+              "type": "string"
+            },
+            {
+              "id": "4ea30a2e-ffd4-42ab-94c8-0c0619fbc57f",
+              "name": "pages",
+              "value": "={{ $json.numpages }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "49bda598-2ee7-4e7f-bd3c-5c3040f07da2",
+      "name": "Text Layer",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        740,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5a4884aa-2379-4194-a935-2ea1297c4d35",
+              "name": "error",
+              "value": "={{ $json.error }}",
+              "type": "string"
+            },
+            {
+              "id": "93d6d252-ac21-421e-83b8-66a01d937102",
+              "name": "method",
+              "value": "failed",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b6751455-555c-4d9d-8bd4-baa4f0b403e4",
+      "name": "Could Not Read PDF",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        500,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Upload PDF": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF Text": {
+      "main": [
+        [
+          {
+            "node": "Scanned PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Could Not Read PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scanned PDF?": {
+      "main": [
+        [
+          {
+            "node": "Mistral OCR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Text Layer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mistral OCR": {
+      "main": [
+        [
+          {
+            "node": "OCR Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

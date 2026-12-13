@@ -1,0 +1,251 @@
+{
+  "name": "n8n hands a task to OpenClaw (hooks/agent)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## n8n hands a task to OpenClaw (hooks/agent)\n\nBased on OpenClaw's webhook docs. Validate this against your own Gateway before you rely on it.\n\n**Setup (about 10 minutes)**\n1. In OpenClaw, inbound hooks are off by default. Turn them on with a token used only for hooks (not the Gateway auth token). Keep the Gateway on loopback, a tailnet or behind a trusted proxy.\n2. **Send to OpenClaw**: set the URL to your Gateway, for example `http://127.0.0.1:18789/hooks/agent` when n8n runs on the same machine. n8n Cloud cannot reach a loopback address.\n3. Authentication: Generic Credential Type > **Bearer Auth**, token = your hooks token.\n4. **Task for OpenClaw**: keep the message short and trusted. Do not paste raw emails or web pages from strangers into it. `deliver: false` keeps the agent from announcing the result in a chat.\n5. A 200 with `ok: true` only means the Gateway accepted the task. It does not mean the agent finished or that a tool worked. Check the run in OpenClaw.\n6. **Hook Failed** catches 401 (wrong token or a proxy dropping the header) and 429 (too many failed attempts, wait for Retry-After).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 580,
+        "color": 7
+      },
+      "id": "fe526e16-8745-402d-8777-730bd0574096",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -440
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e09ba8ae-95a7-4bc7-b1fd-62c8610c9871",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d6f24f4a-1839-49e8-9129-eb6276eeafeb",
+              "name": "name",
+              "value": "n8n weekly summary",
+              "type": "string"
+            },
+            {
+              "id": "58655eb2-61c8-4dac-a902-0902f263d36f",
+              "name": "message",
+              "value": "Summarize the open items in my notes folder for this week in five bullet points.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d606fb09-f10b-457f-81d0-37cd16081aa5",
+      "name": "Task for OpenClaw",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:18789/hooks/agent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $json.message, name: $json.name, deliver: false }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "f7c49185-9973-4d41-aa0b-10f567e2a048",
+      "name": "Send to OpenClaw",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ff3e0fb6-3ddc-42cd-a74d-60d00b5df86a",
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d670b2c5-26c0-4698-8681-4062e32f8321",
+      "name": "Accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        680,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e848528b-d01d-46a9-9238-445fe7519cf1",
+              "name": "run_id",
+              "value": "={{ $json.runId }}",
+              "type": "string"
+            },
+            {
+              "id": "54c12ea7-eba7-48ef-a365-dbbaeae833d0",
+              "name": "sent_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9dc5e1a2-be27-4b00-91f7-b691a8c1fe4b",
+      "name": "Task Accepted",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        920,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3883d238-0523-48c4-9ebe-c7729087f9e9",
+              "name": "error",
+              "value": "={{ $json.error?.message ?? 'Gateway answered without ok: true' }}",
+              "type": "string"
+            },
+            {
+              "id": "ae26e401-6657-4478-bd97-79f5f9c18e30",
+              "name": "status",
+              "value": "={{ $json.error?.status ?? 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "9ee8d580-0a61-4993-bfb0-f796774f858f",
+              "name": "hint",
+              "value": "={{ $json.error?.status === 401 ? 'Check the hooks token and that no proxy drops the Authorization header' : $json.error?.status === 429 ? 'Too many failed attempts: wait for Retry-After before trying again' : 'Check the Gateway URL and that hooks are enabled' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "45f21ee0-ad5b-4315-9646-203e3d1560e2",
+      "name": "Hook Failed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        920,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Task for OpenClaw",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task for OpenClaw": {
+      "main": [
+        [
+          {
+            "node": "Send to OpenClaw",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to OpenClaw": {
+      "main": [
+        [
+          {
+            "node": "Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hook Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Task Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hook Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

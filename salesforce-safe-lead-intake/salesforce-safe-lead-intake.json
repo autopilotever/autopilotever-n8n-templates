@@ -1,0 +1,422 @@
+{
+  "name": "Salesforce lead intake without duplicates (search first)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Salesforce lead intake without duplicates\n\nA web form posts a lead. The workflow searches Salesforce by email first, then creates a new lead, adds a note to the one existing lead, or asks a person to review when several leads share the email.\n\n**Setup (about 15 minutes)**\n1. **Lead Form**: Authentication is **Header Auth**. Create a Header Auth credential (for example header `X-Form-Key` and a long random value) and send that header from your form or site.\n   Body fields: `email`, `first_name`, `last_name`, `company`, `phone`, `message`.\n2. **Clean Lead** trims and lowercases the email. Salesforce needs Company and Last Name on a lead, so empty values become `[not provided]` and `Unknown`. Change them to your own defaults.\n3. **Email Looks Valid?** lets only plain addresses through. This also keeps quotes out of the SOQL query.\n4. Connect your **Salesforce** credential (OAuth2 or OAuth2 JWT) on the four Salesforce nodes.\n5. **Find Lead by Email** has Always Output Data on, so a search with no result still continues.\n6. **How Many Matches?**: 0 = Create Lead, 1 = Update Lead (keeps the existing phone) + Add Note, 2 or more = Slack review. Pick your channel in **Duplicate Review Alert**.\n\nShort variant: Lead > Create or Update with Match Against = Email. It sends Company and Last Name on every update, and Salesforce refuses the write when more than one lead has that email.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 760,
+        "width": 580,
+        "color": 7
+      },
+      "id": "7fe9758d-1cb2-4471-9435-b534483527c6",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "salesforce-lead",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "e7827844-c24e-4cb5-8d96-ea0f2c7b1799",
+      "name": "Lead Form",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "c223db39-29bf-4a0a-a87b-dd1e7c734f8a"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "70d54841-395c-4258-83f2-fe12ff012237",
+              "name": "email",
+              "value": "={{ String($json.body.email ?? '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "82431077-a25c-47f6-a382-9e75c781b9f2",
+              "name": "first_name",
+              "value": "={{ String($json.body.first_name ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "aa0dc4fe-336d-4c17-8235-9ceb23b5e8df",
+              "name": "last_name",
+              "value": "={{ String($json.body.last_name ?? '').trim() || 'Unknown' }}",
+              "type": "string"
+            },
+            {
+              "id": "350abb1e-10ad-4edf-a808-0e2831756fd6",
+              "name": "company",
+              "value": "={{ String($json.body.company ?? '').trim() || '[not provided]' }}",
+              "type": "string"
+            },
+            {
+              "id": "8e01286f-662a-47f4-b4b2-d5fe0ae3cacb",
+              "name": "phone",
+              "value": "={{ String($json.body.phone ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "4319fc0d-6b97-45fd-a06b-502e9ff75a8c",
+              "name": "message",
+              "value": "={{ String($json.body.message ?? '').trim().slice(0, 2000) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7de960b5-5f02-48ad-a7e0-963cc54f68b8",
+      "name": "Clean Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "a40e3fe0-9f5c-40a3-8b65-b9fb599656ba",
+              "leftValue": "={{ $json.email }}",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              },
+              "rightValue": "^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ec034f1a-b2b4-423d-a21b-213dc242d268",
+      "name": "Email Looks Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e72fa4d1-41b3-4dfd-8275-a0b0ada08d98",
+      "name": "Stop: Invalid Email",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        680,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "search",
+        "operation": "query",
+        "query": "=SELECT Id, Phone, Status FROM Lead WHERE Email = '{{ $json.email }}' LIMIT 5"
+      },
+      "id": "85812dfe-455b-4dfa-9d3b-b00c58a698ff",
+      "name": "Find Lead by Email",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        -100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// One lead from the form, plus every Salesforce lead with the same email.\n// Always Output Data on the search gives one empty item when nothing matches.\nconst lead = $('Clean Lead').first().json;\nconst matches = $input.all().map(i => i.json).filter(r => typeof r.Id === 'string');\n\nreturn [{ json: {\n  ...lead,\n  match_count: matches.length,\n  lead_id: matches.length === 1 ? matches[0].Id : '',\n  existing_phone: matches.length === 1 ? (matches[0].Phone || '') : '',\n  match_ids: matches.map(m => m.Id).join(', '),\n} }];"
+      },
+      "id": "aaa34a75-9af6-40da-8881-f1d59fc33a67",
+      "name": "Count Matches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "20846dca-911c-4a4f-bd8c-1a190bd3438d",
+                    "leftValue": "={{ $json.match_count }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    },
+                    "rightValue": 0
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "New"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "19f3a3f2-7c45-481a-a2d3-5a465205f805",
+                    "leftValue": "={{ $json.match_count }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    },
+                    "rightValue": 1
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "One Match"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Review"
+        }
+      },
+      "id": "cbaac7f5-15ed-40af-8c8c-1d7236977054",
+      "name": "How Many Matches?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1160,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "create",
+        "company": "={{ $json.company }}",
+        "lastname": "={{ $json.last_name }}",
+        "additionalFields": {
+          "email": "={{ $json.email }}",
+          "firstname": "={{ $json.first_name }}",
+          "phone": "={{ $json.phone }}",
+          "description": "={{ $json.message }}"
+        }
+      },
+      "id": "96b0434c-3d8e-4f4e-9ce6-a730c757b719",
+      "name": "Create Lead",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "update",
+        "leadId": "={{ $json.lead_id }}",
+        "updateFields": {
+          "phone": "={{ $json.existing_phone || $json.phone }}"
+        }
+      },
+      "id": "7ea24678-475d-4331-86c4-a6033b5e572e",
+      "name": "Update Lead",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "addNote",
+        "leadId": "={{ $('Count Matches').item.json.lead_id }}",
+        "title": "=Web form {{ $now.toISODate() }}",
+        "options": {
+          "body": "={{ $('Count Matches').item.json.message || 'Form sent again, no message.' }}"
+        }
+      },
+      "id": "e798b296-e9f9-4cda-9124-799a1652d319",
+      "name": "Add Note",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales-ops",
+          "mode": "name"
+        },
+        "text": "={{ $json.match_count }} Salesforce leads use {{ $json.email }} ({{ $json.match_ids }}). Nothing was written. Merge them, then this form can update the lead again.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "9ef97625-7bfa-4788-9c0a-1bf48f4e10b0",
+      "name": "Duplicate Review Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1440,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Lead Form": {
+      "main": [
+        [
+          {
+            "node": "Clean Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Lead": {
+      "main": [
+        [
+          {
+            "node": "Email Looks Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Looks Valid?": {
+      "main": [
+        [
+          {
+            "node": "Find Lead by Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: Invalid Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Lead by Email": {
+      "main": [
+        [
+          {
+            "node": "Count Matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Matches": {
+      "main": [
+        [
+          {
+            "node": "How Many Matches?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "How Many Matches?": {
+      "main": [
+        [
+          {
+            "node": "Create Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Duplicate Review Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Lead": {
+      "main": [
+        [
+          {
+            "node": "Add Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

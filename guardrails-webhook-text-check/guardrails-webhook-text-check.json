@@ -1,0 +1,211 @@
+{
+  "name": "Check and clean webhook text with guardrails (no AI model)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Check and clean incoming text without an AI model\n\nFor form messages, tickets or webhook payloads before they reach an agent, a CRM or Slack. Only rule-based guardrails, so no model and no model cost.\n\n**Setup (about 5 minutes)**\n1. **Incoming Text** is a POST webhook. Add Header Auth before you go live.\n2. **Text From Body** turns the body into one text: a `text` field as is, anything else as `key: value` lines (the Guardrails node checks text, not objects).\n3. **Mask Personal Data** (Sanitize Text) runs FIRST and replaces emails, phone numbers and card numbers with placeholders such as <EMAIL_ADDRESS>. Reason: the URLs check reads an email like name@shop.com as a link and would block it.\n4. **Block Bad Input** (Check Text for Violations): keywords, secret keys (API keys, tokens), URLs other than your domain, and a custom regex for internal ticket IDs. Fail returns HTTP 422 with the check names.\n5. Change `example.com` and the keyword list to your own.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 700,
+        "width": 580,
+        "color": 7
+      },
+      "id": "33677b7b-11bd-4d1b-9872-bd8520c86679",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "text-check",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b0662ea7-23a5-407d-8c07-6549eb6e7a75",
+      "name": "Incoming Text",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "00c00de2-017e-47e3-bf17-e4601dee3c3c"
+    },
+    {
+      "parameters": {
+        "jsCode": "// The Guardrails node checks one text field. Objects become \"key: value\" lines.\n// Not JSON.stringify: one long string without spaces looks like a secret key to the Secret Keys check,\n// and dotted keys (customer.name) look like web addresses to the URLs check.\nconst flat = (v, pre = '') => (v !== null && typeof v === 'object')\n  ? Object.entries(v).flatMap(([k, x]) => flat(x, pre ? pre + ' ' + k : k))\n  : [pre ? pre + ': ' + v : String(v)];\nreturn $input.all().map(item => {\n  const body = item.json.body ?? {};\n  const text = typeof body.text === 'string' ? body.text : flat(body).join('\\n');\n  return { json: { text } };\n});"
+      },
+      "id": "9a6c89b8-2837-4057-be3f-ba2a3be5bda1",
+      "name": "Text From Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "classify",
+        "text": "={{ $json.guardrailsInput }}",
+        "guardrails": {
+          "keywords": "wire transfer, gift card, password reset link",
+          "secretKeys": {
+            "value": {
+              "permissiveness": "balanced"
+            }
+          },
+          "urls": {
+            "value": {
+              "allowedUrls": "example.com",
+              "allowedSchemes": [
+                "https"
+              ],
+              "blockUserinfo": true,
+              "allowSubdomains": true
+            }
+          },
+          "customRegex": {
+            "regex": [
+              {
+                "name": "INTERNAL_TICKET",
+                "value": "INT-\\d{6}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "c85294ec-017f-4385-ba4e-7abafaf5eb5f",
+      "name": "Block Bad Input",
+      "type": "@n8n/n8n-nodes-langchain.guardrails",
+      "typeVersion": 2,
+      "position": [
+        740,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sanitize",
+        "text": "={{ $json.text }}",
+        "guardrails": {
+          "pii": {
+            "value": {
+              "type": "selected",
+              "entities": [
+                "EMAIL_ADDRESS",
+                "PHONE_NUMBER",
+                "CREDIT_CARD"
+              ]
+            }
+          }
+        }
+      },
+      "id": "635d7519-8c98-4e39-82d4-ad9f1ad4de80",
+      "name": "Mask Personal Data",
+      "type": "@n8n/n8n-nodes-langchain.guardrails",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"text\": $json.guardrailsInput } }}",
+        "options": {}
+      },
+      "id": "449f6497-0958-4a64-b661-421211cedebe",
+      "name": "Return Clean Text",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1020,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"failed\": $json.checks.filter(c => c.triggered).map(c => c.name) } }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "2840f8cd-7cdb-429e-ae1a-d909f23eddae",
+      "name": "Return Blocked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1020,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "Incoming Text": {
+      "main": [
+        [
+          {
+            "node": "Text From Body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text From Body": {
+      "main": [
+        [
+          {
+            "node": "Mask Personal Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mask Personal Data": {
+      "main": [
+        [
+          {
+            "node": "Block Bad Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Block Bad Input": {
+      "main": [
+        [
+          {
+            "node": "Return Clean Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Blocked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

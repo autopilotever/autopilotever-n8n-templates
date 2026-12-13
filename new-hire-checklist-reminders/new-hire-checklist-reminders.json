@@ -1,0 +1,670 @@
+{
+  "name": "New hire checklist with daily owner reminders",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New hire checklist + daily reminders\n\nTwo flows in one workflow. Top: a manager fills the form once per new hire. Bottom: every morning each task owner gets one email with what is overdue, due today or due in 2 days.\n\n**Setup (about 20 minutes)**\n1. **New Hire Form**: Authentication is Basic Auth. Create a Basic Auth credential and share it only with managers. Do not add fields for ID numbers, bank details, health data or uploads.\n2. One Google Sheet, two tabs. **Hires**: Hire ID, First Name, Last Name, Personal Email, Work Email, Role, Start Date, Manager, Folder, Added. **Tasks**: Task ID, Hire ID, Employee, Task, Owner, Due Date, Status. Pick the sheet and tab in every Sheets node.\n3. **Build Task List**: edit TASKS (task, owner, days from start) and the two owner addresses.\n4. **Create Hire Folder**: pick the parent folder. **Share Folder** shares it with the personal email, notification email off (the welcome email carries the link).\n5. Connect Gmail and Slack. The welcome email never contains a password.\n6. **Every Morning**: 8:00 in the workflow time zone (Settings > Timezone). Publish the workflow.\n7. Owners mark tasks Done in the Tasks tab. Only Status = Open counts.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 720,
+        "width": 620,
+        "color": 7
+      },
+      "id": "bc100624-cdbf-4ec9-a47d-9b06084fdecf",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "basicAuth",
+        "formTitle": "New hire",
+        "formDescription": "One form per new team member. Managers only.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "First name",
+              "fieldName": "first_name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Last name",
+              "fieldName": "last_name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Personal email",
+              "fieldName": "personal_email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Work email (if already known)",
+              "fieldName": "work_email",
+              "fieldType": "email"
+            },
+            {
+              "fieldLabel": "Role",
+              "fieldName": "role",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Start date",
+              "fieldName": "start_date",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Manager email",
+              "fieldName": "manager_email",
+              "fieldType": "email",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ccaec342-b4b8-4f9a-86f5-8e6ec6c8710b",
+      "name": "New Hire Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "8d011a46-3142-4381-9225-e397e629373e"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c6efdf28-99ba-497b-af15-1acdfb4cb017",
+              "name": "hire_id",
+              "value": "={{ $json.personal_email.trim().toLowerCase() }}|{{ $json.start_date }}",
+              "type": "string"
+            },
+            {
+              "id": "1a4f9bf0-1703-4d04-a76c-ce5fbce9c59a",
+              "name": "first_name",
+              "value": "={{ $json.first_name.trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "abce028f-3d63-44c5-a5db-ba1535829ac7",
+              "name": "last_name",
+              "value": "={{ $json.last_name.trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "754d309d-be8c-4c92-997a-c51fe927d843",
+              "name": "personal_email",
+              "value": "={{ $json.personal_email.trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "140ce08e-205f-45e7-9125-d12d71ac5935",
+              "name": "work_email",
+              "value": "={{ ($json.work_email || '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "1358dc1c-3cdc-40d0-9ee7-87f4a71d7138",
+              "name": "role",
+              "value": "={{ $json.role.trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "a0143945-f4a3-4566-84b6-01717919e386",
+              "name": "start_date",
+              "value": "={{ $json.start_date }}",
+              "type": "string"
+            },
+            {
+              "id": "2b47cb27-046b-4eea-bf89-8c47a88f8de2",
+              "name": "manager_email",
+              "value": "={{ $json.manager_email.trim().toLowerCase() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "61e96f3e-a749-4f0a-8f5a-7e6ff3e4751f",
+      "name": "Hire Details",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Hire ID",
+              "lookupValue": "={{ $json.hire_id }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "a782f1b5-4f31-4abb-b4a9-7cd7fb45ba90",
+      "name": "Find Hire",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "37e46187-81ad-4f9f-bb4e-eb95c4689aa2",
+              "leftValue": "={{ $json.row_number }}",
+              "operator": {
+                "type": "number",
+                "operation": "exists",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ae406bf7-4ae2-4666-a8fd-dd9222c23579",
+      "name": "Already Added?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#onboarding",
+          "mode": "name"
+        },
+        "text": "=New hire form sent again for {{ $('Hire Details').item.json.first_name }} {{ $('Hire Details').item.json.last_name }} (start {{ $('Hire Details').item.json.start_date }}). Nothing new was created.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "ce769f93-ff89-49d6-87d8-75db5025fd1d",
+      "name": "Duplicate Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        900,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "=Onboarding {{ $('Hire Details').item.json.first_name }} {{ $('Hire Details').item.json.last_name }} {{ $('Hire Details').item.json.start_date }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "root",
+          "mode": "list",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {}
+      },
+      "id": "2244e3d7-df5e-4743-b934-08c55715a87b",
+      "name": "Create Hire Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        900,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "operation": "share",
+        "folderNoRootId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "permissionsUi": {
+          "permissionsValues": {
+            "role": "reader",
+            "type": "user",
+            "emailAddress": "={{ $('Hire Details').item.json.personal_email }}"
+          }
+        },
+        "options": {
+          "sendNotificationEmail": false
+        }
+      },
+      "id": "6d21b878-76a7-47c5-a7f7-db6196db3bb0",
+      "name": "Share Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1120,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Hire ID": "={{ $('Hire Details').item.json.hire_id }}",
+            "First Name": "={{ $('Hire Details').item.json.first_name }}",
+            "Last Name": "={{ $('Hire Details').item.json.last_name }}",
+            "Personal Email": "={{ $('Hire Details').item.json.personal_email }}",
+            "Work Email": "={{ $('Hire Details').item.json.work_email }}",
+            "Role": "={{ $('Hire Details').item.json.role }}",
+            "Start Date": "={{ $('Hire Details').item.json.start_date }}",
+            "Manager": "={{ $('Hire Details').item.json.manager_email }}",
+            "Folder": "=https://drive.google.com/drive/folders/{{ $('Create Hire Folder').item.json.id }}",
+            "Added": "={{ $now.toISODate() }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "15d02bd5-6980-4157-9e86-f0b049b8cf53",
+      "name": "Add Hire",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1340,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Hire Details').item.json.personal_email }}",
+        "subject": "=Welcome to the team, {{ $('Hire Details').item.json.first_name }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Hire Details').item.json.first_name }},\n\nWe are glad you are joining us as {{ $('Hire Details').item.json.role }} on {{ $('Hire Details').item.json.start_date }}.\n\nYour onboarding folder is here:\nhttps://drive.google.com/drive/folders/{{ $('Create Hire Folder').item.json.id }}\n\nYour manager will send your first-week plan. Login details for work accounts come separately on day one.\n\nSee you soon,\n[Your company]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1e0aa0b6-46bb-492f-8b3c-797614ddf542",
+      "name": "Welcome Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The checklist. Owner: 'manager' = the manager from the form, or a fixed address.\n// days = calendar days from the start date (negative = before day one).\nconst IT_OWNER = 'it@example.com';       // change these two\nconst ADMIN_OWNER = 'office@example.com';\nconst TASKS = [\n  { task: 'Order laptop and accessories',            owner: IT_OWNER,    days: -7 },\n  { task: 'Create work email and accounts',          owner: IT_OWNER,    days: -3 },\n  { task: 'Prepare desk or ship equipment',          owner: ADMIN_OWNER, days: -2 },\n  { task: 'Plan first-week schedule and buddy',      owner: 'manager',   days: -2 },\n  { task: 'Day one welcome and team intro',          owner: 'manager',   days: 0 },\n  { task: 'Tool access check (email, chat, drive)',  owner: IT_OWNER,    days: 1 },\n  { task: 'First week check-in',                     owner: 'manager',   days: 5 },\n  { task: '30 day check-in',                         owner: 'manager',   days: 30 },\n];\n\nconst h = $('Hire Details').first().json;\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(h.start_date)) throw new Error('start_date must look like 2026-12-28, got: ' + h.start_date);\n// Date-only math in UTC, so no time zone can shift a due date by one day.\nconst addDays = (ymd, n) => {\n  const d = new Date(ymd + 'T00:00:00Z');\n  d.setUTCDate(d.getUTCDate() + n);\n  return d.toISOString().slice(0, 10);\n};\nreturn TASKS.map((t, i) => ({ json: {\n  'Task ID': `${h.hire_id}#${i + 1}`,\n  'Hire ID': h.hire_id,\n  'Employee': `${h.first_name} ${h.last_name}`,\n  'Task': t.task,\n  'Owner': t.owner === 'manager' ? h.manager_email : t.owner,\n  'Due Date': addDays(h.start_date, t.days),\n  'Status': 'Open',\n} }));"
+      },
+      "id": "6e450bb8-6ffc-4fd9-bb73-c65dd961ddc6",
+      "name": "Build Task List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "ebbf5017-b0d5-4387-87da-f6209fc0c568",
+      "name": "Add Tasks",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2000,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#onboarding",
+          "mode": "name"
+        },
+        "text": "=New hire added: {{ $('Hire Details').item.json.first_name }} {{ $('Hire Details').item.json.last_name }}, {{ $('Hire Details').item.json.role }}, starts {{ $('Hire Details').item.json.start_date }}. Manager: {{ $('Hire Details').item.json.manager_email }}. Tasks are in the Tasks tab, owners get a daily email.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "dcc7c140-faf1-4d36-9aaf-03093b758629",
+      "name": "Tell Manager",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "cf9103c4-5dfb-4952-ad33-11a4812b4fac",
+      "name": "Every Morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "Open"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1017921-3da8-43a3-ba0e-90408e428d25",
+      "name": "Open Tasks",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One digest per owner: overdue, due today, due in the next 2 days.\n// Reads the Tasks tab rows with Status = Open. Today = the workflow time zone (Settings).\nconst today = $now.toISODate();\nconst soon = $now.plus({ days: 2 }).toISODate();\n// Google Sheets may hand dates back as 2026-12-21, 12/21/2026 or a serial number.\nconst toYmd = v => {\n  if (typeof v === 'number') return new Date(Date.UTC(1899, 11, 30) + v * 86400000).toISOString().slice(0, 10);\n  const s = String(v || '').trim();\n  let m = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);\n  if (m) return `${m[1]}-${m[2]}-${m[3]}`;\n  m = s.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})$/);           // US sheet locale\n  if (m) return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;\n  return '';\n};\nconst byOwner = {};\nfor (const { json: r } of $input.all()) {\n  const due = toYmd(r['Due Date']);\n  const owner = String(r['Owner'] || '').trim().toLowerCase();\n  if (!owner || !/^\\d{4}-\\d{2}-\\d{2}$/.test(due) || String(r['Status']).trim() !== 'Open') continue;\n  let bucket = null;\n  if (due < today) bucket = 'Overdue';\n  else if (due === today) bucket = 'Due today';\n  else if (due <= soon) bucket = 'Coming up';\n  if (!bucket) continue;\n  (byOwner[owner] ??= { Overdue: [], 'Due today': [], 'Coming up': [] })[bucket]\n    .push(`- ${r['Task']} for ${r['Employee']} (due ${due})`);\n}\nreturn Object.entries(byOwner).map(([owner, b]) => {\n  const parts = Object.entries(b).filter(([, l]) => l.length).map(([k, l]) => `${k}:\\n${l.join('\\n')}`);\n  const count = Object.values(b).reduce((s, l) => s + l.length, 0);\n  return { json: { to: owner, count, overdue: b.Overdue.length,\n    subject: `Onboarding: ${count} task${count === 1 ? '' : 's'} for you` + (b.Overdue.length ? ` (${b.Overdue.length} overdue)` : ''),\n    text: `Hi,\\n\\nThese onboarding tasks are on you:\\n\\n${parts.join('\\n\\n')}\\n\\nMark them Done in the Tasks sheet when finished.` } };\n});"
+      },
+      "id": "5f6382ab-2983-43b1-8b56-094cafb447ec",
+      "name": "Group by Owner",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7b110f0e-89fa-4ebc-8807-6c6ea4f60615",
+      "name": "Owner Digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        600
+      ]
+    }
+  ],
+  "connections": {
+    "New Hire Form": {
+      "main": [
+        [
+          {
+            "node": "Hire Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hire Details": {
+      "main": [
+        [
+          {
+            "node": "Find Hire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Hire": {
+      "main": [
+        [
+          {
+            "node": "Already Added?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Added?": {
+      "main": [
+        [
+          {
+            "node": "Duplicate Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Hire Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Hire Folder": {
+      "main": [
+        [
+          {
+            "node": "Share Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Share Folder": {
+      "main": [
+        [
+          {
+            "node": "Add Hire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Hire": {
+      "main": [
+        [
+          {
+            "node": "Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Welcome Email": {
+      "main": [
+        [
+          {
+            "node": "Build Task List",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Tell Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Task List": {
+      "main": [
+        [
+          {
+            "node": "Add Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Morning": {
+      "main": [
+        [
+          {
+            "node": "Open Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open Tasks": {
+      "main": [
+        [
+          {
+            "node": "Group by Owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group by Owner": {
+      "main": [
+        [
+          {
+            "node": "Owner Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,918 @@
+{
+  "name": "Landscape estimate draft with owner approval",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Landscape estimate draft with owner approval\n\nA quote request is priced from your own Rate Book. Jobs that need a look go to a site visit. Everything else becomes a draft, and the customer gets a price only after you click Approve.\n\n**Setup (about 20 minutes)**\n1. Make a Google Sheet with two tabs.\n   **Rate Book**: `service`, `unit` (cu_yd or sq_ft), `material_cost_per_unit`, `order_step`, `labor_hours_per_unit`, `min_charge`, `max_area`, `needs_depth`. Service names must match the form dropdown.\n   **Estimates**: `estimate_id`, `date`, `customer_name`, `customer_email`, `service`, `quantity`, `unit`, `cost`, `price`, `status`, `reasons`.\n2. **Shop Settings**: your email, waste %, burdened labor rate, overhead per labor hour, travel rate, target margin %, and the site-visit limits. All numbers in this template are placeholders.\n3. Connect Google Sheets on the four Sheets nodes and pick the sheet + tab in each.\n4. Connect Gmail on the three Gmail nodes. **Ask Owner to Approve** waits up to 2 days.\n5. **Approved?** only passes `data.approved = true`. Decline and a timed-out wait both go to Mark Held.\n6. The approval buttons open your n8n URL: the approver's phone or laptop must be able to reach it.\n\nAn estimate is not a contract. Check your state's contract and licensing rules.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 840,
+        "width": 600,
+        "color": 7
+      },
+      "id": "0c5272db-4f73-4832-944a-12ca8c15c6da",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Request an estimate",
+        "formDescription": "Tell us about the job. We reply by email.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Your name",
+              "fieldName": "name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Service",
+              "fieldName": "service",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Mulch"
+                  },
+                  {
+                    "option": "River rock"
+                  },
+                  {
+                    "option": "Sod"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Area (square feet)",
+              "fieldName": "area_sq_ft",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Depth (inches, mulch and rock)",
+              "fieldName": "depth_in",
+              "fieldType": "number"
+            },
+            {
+              "fieldLabel": "Distance from our yard (miles)",
+              "fieldName": "miles",
+              "fieldType": "number"
+            },
+            {
+              "fieldLabel": "Anything on site we should know?",
+              "fieldName": "site_flags",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Steep slope"
+                  },
+                  {
+                    "option": "Drainage problem"
+                  },
+                  {
+                    "option": "Hard access"
+                  },
+                  {
+                    "option": "Old material to remove"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Notes",
+              "fieldName": "notes",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "90420de6-9fff-4cf7-a278-369dced7e7f7",
+      "name": "Quote Request",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "9d575ee0-992b-41bd-9ff8-f3e05fa5d0aa"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1e4dfcbf-02a1-453e-a47f-2c82e612073a",
+              "name": "owner_email",
+              "value": "you@yourcompany.com",
+              "type": "string"
+            },
+            {
+              "id": "fd115b33-a89d-4966-9c12-9ad99223f1d7",
+              "name": "waste_pct",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "cdf2e19c-7cc5-46ec-b3cc-e4e504d14feb",
+              "name": "burdened_labor_rate",
+              "value": 45,
+              "type": "number"
+            },
+            {
+              "id": "3038c56e-99b0-464a-807a-395b17f0b4b8",
+              "name": "overhead_per_labor_hour",
+              "value": 15,
+              "type": "number"
+            },
+            {
+              "id": "432cca05-d7ad-4964-9007-aa9910622903",
+              "name": "travel_rate_per_mile",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "cc61be78-f4b0-4fdf-b3de-7a51eee8af6a",
+              "name": "target_margin_pct",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "9c7a3c74-1f63-4e10-a01e-b3ad7fa77aa0",
+              "name": "max_auto_total",
+              "value": 5000,
+              "type": "number"
+            },
+            {
+              "id": "06415eac-faf9-4721-a107-0acf3a9e0e25",
+              "name": "max_miles",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "55f5d948-c381-4157-92ad-0111cbaa18bb",
+              "name": "max_depth_in",
+              "value": 12,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "385acfd2-b8b7-4e75-b904-cce0e1c46ca1",
+      "name": "Shop Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "service",
+              "lookupValue": "={{ $('Quote Request').first().json.service }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "524a85ca-6bef-4428-8cef-ebfae743108d",
+      "name": "Find Rate",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Price one estimate from the Rate Book row and Shop Settings.\n// Every number here comes from YOUR rate book and settings. The sample values are placeholders.\nconst req = $('Quote Request').first().json;\nconst s = $('Shop Settings').first().json;\nconst rate = $input.first().json;                 // empty object when the service is not in the Rate Book\nconst num = v => (v === '' || v === null || v === undefined) ? NaN : Number(v);\nconst r2 = v => Math.round(v * 100) / 100;\nconst reasons = [];\n\nconst service = String(req.service || '').trim();\nconst area = num(req.area_sq_ft);\nconst depth = num(req.depth_in);\nconst miles = num(req.miles) || 0;\nconst flags = [].concat(req.site_flags || []);\n\nif (!rate.service) reasons.push(`\"${service}\" is not in the Rate Book`);\nconst unit = String(rate.unit || '').trim();            // cu_yd (bulk, needs depth) or sq_ft\nconst matCost = num(rate.material_cost_per_unit);\nconst laborPerUnit = num(rate.labor_hours_per_unit);\nconst step = num(rate.order_step) > 0 ? num(rate.order_step) : 1;\nconst minCharge = num(rate.min_charge) || 0;\nconst maxArea = num(rate.max_area);\nconst needsDepth = String(rate.needs_depth).toLowerCase() === 'true' || unit === 'cu_yd';\n\nif (rate.service && !(matCost > 0)) reasons.push('material cost is missing or zero');\nif (rate.service && !(laborPerUnit > 0)) reasons.push('labor hours per unit is missing or zero');\nif (!(area > 0)) reasons.push('area is missing or not a number');\nif (maxArea > 0 && area > maxArea) reasons.push(`area ${area} sq ft is over the ${maxArea} sq ft limit for this service`);\nif (needsDepth && !(depth > 0 && depth <= s.max_depth_in)) reasons.push(`depth must be between 0 and ${s.max_depth_in} in`);\nif (miles > s.max_miles) reasons.push(`${miles} miles is over the ${s.max_miles} mile travel limit`);\nif (flags.length) reasons.push('site flags: ' + flags.join(', '));\nif (!(s.target_margin_pct >= 0 && s.target_margin_pct < 100)) reasons.push('target margin must be 0 to 99%');\n\nlet qty = 0, labor = 0, cost = 0, price = 0, lines = [];\nif (!reasons.length) {\n  const waste = 1 + s.waste_pct / 100;\n  const base = unit === 'cu_yd' ? area * depth / 324 : area;      // 324 = 27 cu ft x 12 in\n  qty = Math.ceil((base * waste) / step) * step;                    // round up to the supplier's order step\n  labor = qty * laborPerUnit;\n  const material = qty * matCost;\n  const laborCost = labor * s.burdened_labor_rate;\n  const overhead = labor * s.overhead_per_labor_hour;\n  const travel = miles * s.travel_rate_per_mile;\n  cost = material + laborCost + overhead + travel;\n  price = Math.round(Math.max(cost / (1 - s.target_margin_pct / 100), minCharge));\n  lines = [\n    `Material: ${r2(qty)} ${unit} x $${matCost} = $${r2(material)}`,\n    `Labor: ${r2(labor)} h x $${s.burdened_labor_rate} = $${r2(laborCost)}`,\n    `Overhead: ${r2(labor)} h x $${s.overhead_per_labor_hour} = $${r2(overhead)}`,\n    `Travel: ${miles} mi x $${s.travel_rate_per_mile} = $${r2(travel)}`,\n    `Cost: $${r2(cost)} | margin ${s.target_margin_pct}% | price $${price}${price === minCharge ? ' (minimum charge)' : ''}`,\n  ];\n  if (price > s.max_auto_total) reasons.push(`price $${price} is over the $${s.max_auto_total} limit for a remote estimate`);\n}\n\nreturn [{ json: {\n  estimate_id: `${$now.toFormat('yyyyLLdd-HHmmss')}-${Math.random().toString(36).slice(2, 6)}`,\n  customer_name: req.name, customer_email: String(req.email || '').trim().toLowerCase(),\n  service, area_sq_ft: area, depth_in: needsDepth ? depth : '', miles,\n  quantity: r2(qty), unit, labor_hours: r2(labor), cost: r2(cost), price,\n  breakdown: lines.join('\\n'), needs_site_visit: reasons.length > 0, reasons: reasons.join('; '),\n  notes: req.notes || '',\n} }];"
+      },
+      "id": "48359bdb-494c-4fe0-9854-76e012938fb8",
+      "name": "Price Estimate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "abeb856f-dd47-4f20-9140-95319807b7b2",
+              "leftValue": "={{ $json.needs_site_visit }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fa0b8583-bb59-4bb0-ba4f-34062b4b5f49",
+      "name": "Needs Site Visit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Shop Settings').first().json.owner_email }}",
+        "subject": "=Site visit needed: {{ $json.customer_name }}, {{ $json.service }}",
+        "emailType": "text",
+        "message": "=No price was sent. Reasons: {{ $json.reasons }}\n\nCustomer: {{ $json.customer_name }} ({{ $json.customer_email }})\nService: {{ $json.service }}, {{ $json.area_sq_ft }} sq ft\nNotes: {{ $json.notes }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e33f9795-38de-4b2a-8728-a419164113f1",
+      "name": "Site Visit Needed",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1220,
+        -240
+      ],
+      "webhookId": "176e0bf6-147b-406e-ae74-0f09f6a23a8b"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "estimate_id": "={{ $('Price Estimate').item.json.estimate_id }}",
+            "customer_name": "={{ $('Price Estimate').item.json.customer_name }}",
+            "customer_email": "={{ $('Price Estimate').item.json.customer_email }}",
+            "service": "={{ $('Price Estimate').item.json.service }}",
+            "quantity": "={{ $('Price Estimate').item.json.quantity }}",
+            "unit": "={{ $('Price Estimate').item.json.unit }}",
+            "cost": "={{ $('Price Estimate').item.json.cost }}",
+            "price": "={{ $('Price Estimate').item.json.price }}",
+            "date": "={{ $now.toISODate() }}",
+            "status": "site_visit",
+            "reasons": "={{ $('Price Estimate').item.json.reasons }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "estimate_id",
+              "displayName": "estimate_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_name",
+              "displayName": "customer_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_email",
+              "displayName": "customer_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quantity",
+              "displayName": "quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unit",
+              "displayName": "unit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cost",
+              "displayName": "cost",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "price",
+              "displayName": "price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reasons",
+              "displayName": "reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3f10a864-0b4d-4d7f-bfc7-2836ece1bd7b",
+      "name": "Log Site Visit",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1460,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "estimate_id": "={{ $json.estimate_id }}",
+            "customer_name": "={{ $json.customer_name }}",
+            "customer_email": "={{ $json.customer_email }}",
+            "service": "={{ $json.service }}",
+            "quantity": "={{ $json.quantity }}",
+            "unit": "={{ $json.unit }}",
+            "cost": "={{ $json.cost }}",
+            "price": "={{ $json.price }}",
+            "date": "={{ $now.toISODate() }}",
+            "status": "draft",
+            "reasons": "={{ $json.reasons }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "estimate_id",
+              "displayName": "estimate_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_name",
+              "displayName": "customer_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_email",
+              "displayName": "customer_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quantity",
+              "displayName": "quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unit",
+              "displayName": "unit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cost",
+              "displayName": "cost",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "price",
+              "displayName": "price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reasons",
+              "displayName": "reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3218bc99-ab2c-426f-9a52-0486a5af9c24",
+      "name": "Log Draft",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1220,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "={{ $('Shop Settings').first().json.owner_email }}",
+        "subject": "=Approve estimate {{ $('Price Estimate').item.json.estimate_id }}: ${{ $('Price Estimate').item.json.price }}",
+        "message": "={{ $('Price Estimate').item.json.customer_name }} ({{ $('Price Estimate').item.json.customer_email }})\n{{ $('Price Estimate').item.json.service }}: {{ $('Price Estimate').item.json.quantity }} {{ $('Price Estimate').item.json.unit }}\n\n{{ $('Price Estimate').item.json.breakdown }}\n\nApprove sends this price to the customer.",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 2,
+              "resumeUnit": "days"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "72923966-9b64-407c-834b-c3f6278340e7",
+      "name": "Ask Owner to Approve",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1460,
+        120
+      ],
+      "webhookId": "c8ade35b-e4a0-4e40-8861-04a6c83795e6"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "a560bcdd-e12d-4ea1-a4e0-42db29434047",
+              "leftValue": "={{ $json.data?.approved === true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "81ac66c6-5dc9-4420-bbe3-aec56bdbdc5e",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1700,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Price Estimate').item.json.customer_email }}",
+        "subject": "=Your {{ $('Price Estimate').item.json.service }} estimate",
+        "emailType": "text",
+        "message": "=Hi {{ $('Price Estimate').item.json.customer_name }},\n\nThanks for your request. Our estimate for {{ $('Price Estimate').item.json.service }} ({{ $('Price Estimate').item.json.area_sq_ft }} sq ft) is ${{ $('Price Estimate').item.json.price }}, before any sales tax.\n\nThis is an estimate, not a contract. We confirm the final price after a quick look at the site.\n\nReply to this email to book the work.\n\n[Your company]",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "2d8ac224-d06f-4242-9bcc-316f1bd56c46",
+      "name": "Send Estimate",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1960,
+        0
+      ],
+      "webhookId": "c4f05293-9814-4f24-9573-e08f6457e777"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "estimate_id": "={{ $('Price Estimate').item.json.estimate_id }}",
+            "status": "sent"
+          },
+          "matchingColumns": [
+            "estimate_id"
+          ],
+          "schema": [
+            {
+              "id": "estimate_id",
+              "displayName": "estimate_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "343b3715-bf43-4f1f-a098-ad603c96a514",
+      "name": "Mark Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "estimate_id": "={{ $('Price Estimate').item.json.estimate_id }}",
+            "status": "held"
+          },
+          "matchingColumns": [
+            "estimate_id"
+          ],
+          "schema": [
+            {
+              "id": "estimate_id",
+              "displayName": "estimate_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1c8ec678-4911-42ba-8b17-2e1361ed892b",
+      "name": "Mark Held",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1960,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Quote Request": {
+      "main": [
+        [
+          {
+            "node": "Shop Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shop Settings": {
+      "main": [
+        [
+          {
+            "node": "Find Rate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Rate": {
+      "main": [
+        [
+          {
+            "node": "Price Estimate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Price Estimate": {
+      "main": [
+        [
+          {
+            "node": "Needs Site Visit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Site Visit?": {
+      "main": [
+        [
+          {
+            "node": "Site Visit Needed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Site Visit Needed": {
+      "main": [
+        [
+          {
+            "node": "Log Site Visit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Draft": {
+      "main": [
+        [
+          {
+            "node": "Ask Owner to Approve",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Owner to Approve": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Send Estimate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Held",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Estimate": {
+      "main": [
+        [
+          {
+            "node": "Mark Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

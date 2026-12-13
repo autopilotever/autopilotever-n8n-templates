@@ -1,0 +1,245 @@
+{
+  "name": "Supplier invoice reader: form upload to Gemini Analyze Document to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Supplier invoice reader (Google Gemini node)\n\n**Setup (about 15 minutes)**\n1. Create a Gemini API key in Google AI Studio and add a **Google Gemini(PaLM) Api** credential. Leave Host as it is.\n2. **Read Invoice**: Document > Analyze Document, Input Type Binary File, field `invoice` (the form field name). Pick a model from the list. The node has no JSON switch for documents, so the prompt asks for JSON and **Parse Invoice JSON** cleans it up.\n3. **Length of Description (Max Tokens)** is set to 1024. Without it the answer can be cut off.\n4. **Save Invoice**: Google Sheet tab **Invoices**, headers: vendor, invoice_number, invoice_date, total, currency, file_name, read_at.\n5. **Needs Review** gets anything that did not parse or misses a total: Gmail credential, your inbox.\n\n**Privacy:** invoices are confidential. Google's free (unpaid) tier may use inputs to improve its products, so use a Cloud project with billing for real invoices.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 680,
+        "width": 640,
+        "color": 7
+      },
+      "id": "5f00b931-2227-4439-9ee5-f18c56f3f5fc",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Upload a supplier invoice",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Invoice (PDF or image)",
+              "fieldName": "invoice",
+              "fieldType": "file",
+              "requiredField": true,
+              "multipleFiles": false,
+              "acceptFileTypes": ".pdf,.png,.jpg,.jpeg"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "invoice-upload",
+          "ignoreBots": true
+        }
+      },
+      "id": "5b334036-c99a-408f-a58d-d2f1a5e3dd10",
+      "name": "Invoice Upload",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "4c8088ba-10fe-43b0-9207-66f912e3b698"
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "text": "Read this supplier invoice. Answer with JSON only, no other text, in this shape: {\"vendor\": \"\", \"invoice_number\": \"\", \"invoice_date\": \"YYYY-MM-DD\", \"total\": 0, \"currency\": \"USD\"}. Use null for anything you cannot find. total is a number without currency symbols.",
+        "inputType": "binary",
+        "binaryPropertyName": "invoice",
+        "simplify": true,
+        "options": {
+          "maxOutputTokens": 1024
+        }
+      },
+      "id": "a6d6ee35-ffb5-4333-8bc1-12b072a53f14",
+      "name": "Read Invoice",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        100
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gemini returns text. Strip code fences, parse JSON, flag anything incomplete.\nreturn $input.all().map((item, i) => {\n  const raw = item.json.content?.parts?.[0]?.text || '';\n  const clean = raw.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```\\s*$/, '').trim();\n  const fileName = $('Invoice Upload').itemMatching(i).json.invoice?.filename || '';\n  try {\n    const d = JSON.parse(clean);\n    const total = d.total === null || d.total === undefined || d.total === ''\n      ? NaN : Number(String(d.total).replace(/[^0-9.-]/g, ''));\n    const ok = Boolean(d.vendor) && Number.isFinite(total) && total > 0;\n    return { json: { ok, vendor: d.vendor, invoice_number: d.invoice_number, invoice_date: d.invoice_date,\n      total: Number.isFinite(total) ? total : null, currency: d.currency || '', file_name: fileName,\n      read_at: $now.toISO(), raw: ok ? '' : raw } };\n  } catch (e) {\n    return { json: { ok: false, file_name: fileName, read_at: $now.toISO(), raw } };\n  }\n});"
+      },
+      "id": "e715a2fb-1984-414e-ba83-41270364bf8b",
+      "name": "Parse Invoice JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "8b1bd762-d27d-4cee-8388-3c6fc72ca214",
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "866933c1-6c4d-496c-b29b-2d435cbe9a9e",
+      "name": "Parsed OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "053826e7-480f-4d48-bdfb-c869efb5c64c",
+      "name": "Save Invoice",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "you@example.com",
+        "subject": "=Invoice needs a manual check: {{ $json.file_name }}",
+        "emailType": "text",
+        "message": "=Gemini could not read this invoice cleanly.\n\nFile: {{ $json.file_name }}\nVendor: {{ $json.vendor || \"unknown\" }}\nTotal: {{ $json.total ?? \"unknown\" }}\n\nRaw answer:\n{{ $json.raw }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b5c69653-f2cb-44ab-a517-ba2760f967e3",
+      "name": "Needs Review",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        220
+      ],
+      "webhookId": "3aa2f779-059b-4382-a7de-c28714ff8bea"
+    }
+  ],
+  "connections": {
+    "Invoice Upload": {
+      "main": [
+        [
+          {
+            "node": "Read Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Invoice": {
+      "main": [
+        [
+          {
+            "node": "Parse Invoice JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Invoice JSON": {
+      "main": [
+        [
+          {
+            "node": "Parsed OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsed OK?": {
+      "main": [
+        [
+          {
+            "node": "Save Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

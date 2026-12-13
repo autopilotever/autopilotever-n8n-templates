@@ -1,0 +1,296 @@
+{
+  "name": "Website enquiry to a Dify workflow: Gmail draft on success, Slack alert on failure",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Website enquiry to a Dify workflow, with a fallback\n\n**In Dify (about 15 minutes)**\n1. Create a **Workflow** app (not a Chatflow).\n2. Add an input variable named `message`.\n3. Build your AI step, then end with an **Output** node with a variable named `reply` (optional: `category`). Without an Output node the API returns no data.\n4. **Publish** the app and copy its API key (app level, not your account key).\n\n**In n8n**\n1. **Dify Settings**: base URL. Dify Cloud = `https://api.dify.ai/v1`; self-hosted = your own host + `/v1`.\n2. **Run Dify Workflow**: create a **Header Auth** credential: Name `Authorization`, Value `Bearer <your app key>`. Do not paste the key into a header field.\n3. Timeout is 90 s (Dify Cloud cuts blocking calls at 100 s). Errors go to the error output.\n4. **Got a Reply?** checks `data.status` = succeeded AND a non-empty `reply`. Do not trust the HTTP code alone.\n5. **Draft Reply**: Gmail credential. It creates a DRAFT for a person to review, it sends nothing.\n6. **Alert Team**: Slack credential and channel.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 740,
+        "width": 660,
+        "color": 7
+      },
+      "id": "1ac5d6fd-73e7-4696-9306-4304b80ab9e1",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -660
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Contact us",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "fieldName": "name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true,
+              "placeholder": "name@example.com"
+            },
+            {
+              "fieldLabel": "Message",
+              "fieldName": "message",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "enquiry",
+          "ignoreBots": true,
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Thanks, we will get back to you soon."
+            }
+          }
+        }
+      },
+      "id": "517e9831-09f9-48d6-890a-ae7139aa3d7f",
+      "name": "Enquiry Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "39d184bd-f9fa-4e40-9ced-c740c7c4d2fe"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "41fb186c-aeb3-4c8a-9403-6fddc9621bca",
+              "name": "difyBaseUrl",
+              "value": "https://api.dify.ai/v1",
+              "type": "string"
+            },
+            {
+              "id": "b12767c5-f3ab-4081-be76-054a0a937234",
+              "name": "enquiryId",
+              "value": "=enq-{{ $now.toFormat('yyyyMMddHHmmss') }}-{{ Math.floor(Math.random() * 1000) }}",
+              "type": "string"
+            },
+            {
+              "id": "aa5a6ec4-e746-4bfd-9366-7ebc171e95f8",
+              "name": "name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "c483e4e2-a923-4014-aba9-c0f778135efc",
+              "name": "email",
+              "value": "={{ $json.email.toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "72d26e91-d8db-48bb-8fbf-228d5f2a9d79",
+              "name": "message",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "60e7eb44-8f3f-46ce-b194-ffb7959aa191",
+      "name": "Dify Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.difyBaseUrl }}/workflows/run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"inputs\": { \"message\": {{ $json.message.toJsonString() }} },\n  \"response_mode\": \"blocking\",\n  \"user\": {{ $json.enquiryId.toJsonString() }}\n}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "1d02a77b-7a6e-4da2-aaa8-fe354a1faae3",
+      "name": "Run Dify Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        100
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "008c1121-687c-4aef-afe7-70c18cf80b57",
+              "leftValue": "={{ $json.data?.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "succeeded"
+            },
+            {
+              "id": "e0b87017-e33a-4c9a-927e-ea7081fb45cc",
+              "leftValue": "={{ $json.data?.outputs?.reply }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      },
+      "id": "10b9b352-cd5c-42b7-bfa5-c8e442dd8553",
+      "name": "Got a Reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "Re: your enquiry",
+        "emailType": "text",
+        "message": "={{ $json.data.outputs.reply }}",
+        "options": {
+          "sendTo": "={{ $('Dify Settings').item.json.email }}"
+        }
+      },
+      "id": "1cbc5359-043d-49c6-98a7-7226103cddcd",
+      "name": "Draft Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        980,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#enquiries",
+          "mode": "name"
+        },
+        "text": "=Dify could not answer enquiry {{ $('Dify Settings').item.json.enquiryId }}\nFrom: {{ $('Dify Settings').item.json.name }} ({{ $('Dify Settings').item.json.email }})\nStatus: {{ $json.data?.status || 'request failed' }}\nError: {{ $json.data?.error || $json.error?.message || 'no reply variable' }}\n\n{{ $('Dify Settings').item.json.message }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "b05b9ecd-6868-40f7-b007-030b7bd1df71",
+      "name": "Alert Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        980,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Enquiry Form": {
+      "main": [
+        [
+          {
+            "node": "Dify Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dify Settings": {
+      "main": [
+        [
+          {
+            "node": "Run Dify Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Dify Workflow": {
+      "main": [
+        [
+          {
+            "node": "Got a Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Got a Reply?": {
+      "main": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

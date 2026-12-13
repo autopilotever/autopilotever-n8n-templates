@@ -1,0 +1,491 @@
+{
+  "name": "Construction bid invite intake: PDF to bid board with AI",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Construction bid invite intake: PDF to bid board, good fits to the estimator\n\n**Setup (about 30 minutes)**\n1. **New Bid Email** checks Gmail every hour for unread mail with a PDF that looks like a bid invite (Filters > Search). Download Attachments is on. Change the search to match the invites you get.\n2. **Find PDF** picks the first PDF attachment. No PDF (only a plan-room link): the email goes to **No PDF: Check by Hand**.\n3. **Read Bid PDF** = Extract From File > Extract From PDF. It reads text-based PDFs. Scanned pages come back with little or no text: Score Fit marks those rows \"check by hand\".\n4. **Extract Bid Details** (Information Extractor, JSON Schema) + **OpenAI Chat Model** (your OpenAI credential). The AI can misread dates and names: check every field against the PDF before you bid.\n5. **Score Fit**: edit MY_TRADES, MY_STATES and MIN_DAYS at the top. The score is a sorting aid, not a bid decision.\n6. Google Sheet `Bid Board` with columns: bid_key, received, project, gc, bid_due, location, trades, score, reasons, status, email_subject. Rows are matched on bid_key (project + GC), so a re-sent invite updates the row.\n7. **Alert Estimator** posts good fits (score 60+) to `#estimating`.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 820,
+        "width": 620,
+        "color": 7
+      },
+      "id": "5da318b8-b82e-44a0-99b2-ddb3fa99c2f6",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        -700
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyHour"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "has:attachment filename:pdf (\"invitation to bid\" OR \"bid invite\" OR ITB OR \"request for proposal\")",
+          "readStatus": "unread"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "de2c85e1-b785-4cf6-a2fa-c99c9d78eb31",
+      "name": "New Bid Email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Keep the first PDF attachment under the key bid_pdf.\nconst bin = $input.item.binary ?? {};\nconst key = Object.keys(bin).find(k => (bin[k].mimeType ?? '').includes('pdf') || /\\.pdf$/i.test(bin[k].fileName ?? ''));\nreturn {\n  json: { has_pdf: Boolean(key), subject: $json.subject ?? '', from: $json.from?.value?.[0]?.address ?? '', date: $json.date ?? '' },\n  binary: key ? { bid_pdf: bin[key] } : {},\n};"
+      },
+      "id": "235d3ecc-7e9e-4c2b-94cc-f0d08bc1256d",
+      "name": "Find PDF",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "ffdf0cf7-644d-4037-a013-586f857bc983",
+              "leftValue": "={{ $json.has_pdf }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1144590-45bc-4cd6-b0f8-3fce7263131f",
+      "name": "Has PDF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "bid_pdf",
+        "options": {}
+      },
+      "id": "bdd01ab0-efd4-4607-a4d1-79dbe1a0282e",
+      "name": "Read Bid PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "text": "=Email subject: {{ $('Find PDF').item.json.subject }}\nFrom: {{ $('Find PDF').item.json.from }}\n\nBid invite PDF text:\n{{ $json.text }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"project_name\": {\n      \"type\": \"string\",\n      \"description\": \"Name of the project in the bid invite\"\n    },\n    \"general_contractor\": {\n      \"type\": \"string\",\n      \"description\": \"Company that sent the invitation to bid\"\n    },\n    \"bid_due_date\": {\n      \"type\": [\n        \"string\",\n        \"null\"\n      ],\n      \"description\": \"Bid due date as YYYY-MM-DD, null if not stated\"\n    },\n    \"project_city\": {\n      \"type\": [\n        \"string\",\n        \"null\"\n      ]\n    },\n    \"project_state\": {\n      \"type\": [\n        \"string\",\n        \"null\"\n      ],\n      \"description\": \"Two-letter US state code\"\n    },\n    \"trades_requested\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      },\n      \"description\": \"Trades or CSI divisions the GC asks bids for\"\n    },\n    \"prebid_meeting\": {\n      \"type\": [\n        \"string\",\n        \"null\"\n      ],\n      \"description\": \"Pre-bid meeting date, time and place if stated\"\n    },\n    \"plans_link\": {\n      \"type\": [\n        \"string\",\n        \"null\"\n      ],\n      \"description\": \"Link to plans or the plan room if stated\"\n    },\n    \"scope_summary\": {\n      \"type\": \"string\",\n      \"description\": \"Two sentences on the scope of work\"\n    }\n  },\n  \"required\": [\n    \"project_name\",\n    \"general_contractor\",\n    \"trades_requested\",\n    \"scope_summary\"\n  ]\n}",
+        "options": {}
+      },
+      "id": "919f4991-eccd-480e-a0e2-c9b20b4f5f02",
+      "name": "Extract Bid Details",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "b7e0c62d-c1a2-4a9f-a421-b89f986eec54",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        960,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Simple fit score for sorting the bid board. Edit these three lines.\nconst MY_TRADES = ['electrical', 'low voltage', 'fire alarm'];\nconst MY_STATES = ['TX'];\nconst MIN_DAYS = 5; // days you need to price a job\n\nconst b = $json.output ?? {};\nconst mail = $('Find PDF').item.json;\nconst textLen = ($('Read Bid PDF').item.json.text ?? '').trim().length;\nconst trades = (b.trades_requested ?? []).map(t => String(t).toLowerCase());\nconst reasons = [];\nlet score = 0;\nif (trades.some(t => MY_TRADES.some(m => t.includes(m)))) { score += 50; reasons.push('trade match'); }\nelse reasons.push('no trade match');\nif (MY_STATES.includes(String(b.project_state ?? '').toUpperCase())) { score += 30; reasons.push('in our area'); }\nelse reasons.push('outside our area');\nlet daysLeft = null;\nif (b.bid_due_date) {\n  daysLeft = Math.floor((new Date(b.bid_due_date) - new Date()) / 86400000);\n  if (daysLeft >= MIN_DAYS) { score += 20; reasons.push(`${daysLeft} days to bid`); }\n  else reasons.push(`only ${daysLeft} days to bid`);\n} else reasons.push('no due date found');\nconst scanned = textLen < 200;\nreturn { json: {\n  bid_key: `${b.project_name ?? ''}|${b.general_contractor ?? ''}`.toLowerCase().trim(),\n  received: $now.toISODate(),\n  project: b.project_name ?? '',\n  gc: b.general_contractor ?? '',\n  bid_due: b.bid_due_date ?? '',\n  location: [b.project_city, b.project_state].filter(Boolean).join(', '),\n  trades: (b.trades_requested ?? []).join(', '),\n  score: scanned ? 0 : score,\n  reasons: scanned ? 'little PDF text (scanned?), read it yourself' : reasons.join('; '),\n  status: scanned ? 'check by hand' : 'new',\n  email_subject: mail.subject,\n} };"
+      },
+      "id": "582e5fc8-f75a-4a49-9b81-618371166bfe",
+      "name": "Score Fit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "bid_key": "={{ $json.bid_key }}",
+            "received": "={{ $json.received }}",
+            "project": "={{ $json.project }}",
+            "gc": "={{ $json.gc }}",
+            "bid_due": "={{ $json.bid_due }}",
+            "location": "={{ $json.location }}",
+            "trades": "={{ $json.trades }}",
+            "score": "={{ $json.score }}",
+            "reasons": "={{ $json.reasons }}",
+            "status": "={{ $json.status }}",
+            "email_subject": "={{ $json.email_subject }}"
+          },
+          "matchingColumns": [
+            "bid_key"
+          ],
+          "schema": [
+            {
+              "id": "bid_key",
+              "displayName": "bid_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received",
+              "displayName": "received",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "project",
+              "displayName": "project",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "gc",
+              "displayName": "gc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bid_due",
+              "displayName": "bid_due",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "trades",
+              "displayName": "trades",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reasons",
+              "displayName": "reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_subject",
+              "displayName": "email_subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d8238d29-53e8-4f42-a305-6047528a7398",
+      "name": "Bid Board",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1540,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e14d1f04-2168-48b8-b1a2-e114ddcac31a",
+              "leftValue": "={{ $('Score Fit').item.json.score }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": 60
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1ad87e7a-4a1f-4e93-b70a-cf29c2216b47",
+      "name": "Good Fit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1780,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#estimating",
+          "mode": "name"
+        },
+        "text": "=Good bid fit ({{ $('Score Fit').item.json.score }}/100): {{ $('Score Fit').item.json.project }} for {{ $('Score Fit').item.json.gc }}\nDue {{ $('Score Fit').item.json.bid_due || 'not found' }}, {{ $('Score Fit').item.json.location }}\nWhy: {{ $('Score Fit').item.json.reasons }}\nCheck the PDF before you decide to bid.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "5161578b-39ff-4221-a1c4-ca856914e174",
+      "name": "Alert Estimator",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        2020,
+        -200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c22fdd88-13c0-4742-b3f1-217c4ce38ef7",
+      "name": "No PDF: Check by Hand",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        720,
+        160
+      ]
+    }
+  ],
+  "connections": {
+    "New Bid Email": {
+      "main": [
+        [
+          {
+            "node": "Find PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find PDF": {
+      "main": [
+        [
+          {
+            "node": "Has PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has PDF?": {
+      "main": [
+        [
+          {
+            "node": "Read Bid PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No PDF: Check by Hand",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Bid PDF": {
+      "main": [
+        [
+          {
+            "node": "Extract Bid Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Bid Details",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Bid Details": {
+      "main": [
+        [
+          {
+            "node": "Score Fit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Fit": {
+      "main": [
+        [
+          {
+            "node": "Bid Board",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bid Board": {
+      "main": [
+        [
+          {
+            "node": "Good Fit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Good Fit?": {
+      "main": [
+        [
+          {
+            "node": "Alert Estimator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

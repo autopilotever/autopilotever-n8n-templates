@@ -1,6 +1,6 @@
 # AutopilotEver n8n Templates
 
-150 importable n8n workflow templates from the tutorials on [AutopilotEver](https://autopilotever.com), covering AI automation for small businesses and agencies.
+176 importable n8n workflow templates from the tutorials on [AutopilotEver](https://autopilotever.com), covering AI automation for small businesses and agencies.
 
 Each folder has the workflow JSON and a short README with a link to its setup guide. No credentials are included. Review and test every workflow with sample data before using it with real customers.
 
@@ -395,6 +395,80 @@ Each folder has the workflow JSON and a short README with a link to its setup gu
 - [Schedule Trigger: daily report at 9 AM](schedule-trigger-daily-report/)
 - [Schedule Trigger: weekday and monthly rules in one trigger](schedule-trigger-multi-rule/)
 - [Schedule Trigger: every 15 minutes in business hours (cron)](schedule-trigger-business-hours-cron/)
+
+### [Dify vs n8n: Which One Should a Small Business Use?](https://autopilotever.com/dify-vs-n8n/)
+
+- [Website enquiry to a Dify workflow: Gmail draft on success, Slack alert on failure](enquiry-to-dify-triage/)
+
+### [n8n Postgres: Upserts You Can Rerun, Safe Queries and the SQLite Move](https://autopilotever.com/n8n-postgres/)
+
+- [Safe upsert into Postgres](n8n-postgres-safe-upsert/)
+- [Parameterised Postgres query](n8n-postgres-parameterised-query/)
+
+### [n8n Google Gemini Node: Free Key Limits, Hidden Defaults, Invoice Reader](https://autopilotever.com/n8n-google-gemini-node/)
+
+- [Supplier invoice reader: form upload to Gemini Analyze Document to Google Sheets](supplier-invoice-reader/)
+- [Customer review reply drafter: Gemini Message a Model with JSON output and a human check](review-reply-drafter/)
+
+### [n8n Supabase Node: Safe Row Updates, the Vector Store and the New Grants](https://autopilotever.com/n8n-supabase-node/)
+
+- [Supabase rows: create, find, update, get, delete](n8n-supabase-row-crud/)
+- [Supabase Vector Store: insert and answer](n8n-supabase-vector-store/)
+
+### [n8n vs OpenClaw: Fixed Workflows or a Self-Hosted AI Assistant?](https://autopilotever.com/n8n-vs-openclaw/)
+
+- [Safe action endpoint for OpenClaw (Gmail draft only)](openclaw-safe-action-endpoint/)
+- [n8n hands a task to OpenClaw (hooks/agent)](n8n-task-to-openclaw/)
+
+### [Employee Onboarding Automation: A New Hire Checklist That Chases Itself](https://autopilotever.com/employee-onboarding-automation/)
+
+- [New hire checklist with daily owner reminders](new-hire-checklist-reminders/)
+
+### [n8n Google Docs Node: Turn a Template Into a Quote You Can Send](https://autopilotever.com/n8n-google-docs-node/)
+
+- [Quote from a Google Docs template (copy, fill, check, PDF draft)](quote-from-google-docs-template/)
+
+### [n8n MCP Client Node: Call MCP Tools With or Without an Agent](https://autopilotever.com/n8n-mcp-client-node/)
+
+- [Call one MCP tool as a workflow step (MCP Client node)](mcp-client-call-one-tool/)
+
+### [Automated Estimates for Landscape Contractors: Draft, Check, Approve](https://autopilotever.com/automated-estimates-for-landscape-contractors/)
+
+- [Landscape estimate draft with owner approval](landscape-estimate-draft-with-approval/)
+
+### [n8n Salesforce Integration: Lead Sync Without Duplicates and a Trigger That Tells the Truth](https://autopilotever.com/n8n-salesforce-integration/)
+
+- [Salesforce lead intake without duplicates (search first)](salesforce-safe-lead-intake/)
+- [Salesforce lead status alert (Trigger + full record)](salesforce-lead-update-follow-up/)
+
+### [How to Automate Pest Control Business Admin: 5 Workflows to Set Up](https://autopilotever.com/how-to-automate-pest-control-business/)
+
+- [Pest control inquiry: instant reply and follow-up](pest-control-inquiry-follow-up/)
+- [Pest control service reminders and renewals](pest-control-service-reminders/)
+
+### [n8n Extract Text From PDF: Read the Text Layer First, OCR Only the Scans](https://autopilotever.com/n8n-extract-text-from-pdf/)
+
+- [PDF to text with an OCR fallback](pdf-to-text-with-ocr-fallback/)
+
+### [n8n Guardrails: Check What Goes Into and Out of Your AI Agent](https://autopilotever.com/n8n-guardrails/)
+
+- [Support chat agent with input and output guardrails](guardrails-chat-agent/)
+- [Check and clean webhook text with guardrails (no AI model)](guardrails-webhook-text-check/)
+
+### [n8n Data Tables: Store Workflow Data Inside n8n, Without a Spreadsheet](https://autopilotever.com/n8n-data-tables/)
+
+- [Dedupe gate with an n8n data table](data-table-dedupe-gate/)
+- [Run log and error log in a data table](data-table-run-log/)
+
+### [How to Automate Construction Bidding With AI (and Keep Pricing Human)](https://autopilotever.com/how-to-automate-construction-bidding-with-ai/)
+
+- [Construction bid invite intake: PDF to bid board with AI](construction-bid-invite-intake/)
+
+### [n8n Jira Integration: Turn Requests Into Clean Jira Issues and Alerts](https://autopilotever.com/n8n-jira-integration/)
+
+- [Request form to Jira issue with a Slack alert](jira-request-to-issue/)
+- [Jira high priority issue alerts to Slack](jira-issue-alerts-to-slack/)
+- [Daily overdue Jira issues digest in Slack](jira-overdue-digest/)
 
 ## License
 

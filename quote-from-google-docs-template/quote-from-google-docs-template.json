@@ -1,0 +1,409 @@
+{
+  "name": "Quote from a Google Docs template (copy, fill, check, PDF draft)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Quote from a Google Docs template\n\n**Setup (about 15 minutes)**\n1. In Google Cloud, enable the **Google Docs API** and the **Google Drive API** for your project. Create a Google Docs credential and a Google Drive credential (two credentials, same Google account).\n2. Make a quote template in Google Docs with these tags typed in the body: `{{client_name}}`, `{{quote_number}}`, `{{quote_date}}`, `{{valid_until}}`, `{{line_items}}`, `{{subtotal}}`, `{{tax}}`, `{{total}}`. Tags in tables are fine. Keep the template in one tab and keep tags out of headers and footers.\n3. **Copy Template**: pick your template file. Every quote gets its own copy, the template stays clean.\n4. **Fill Quote Tags**: each Old Text is a fixed value (not an expression), Match Case on, Simplify off so the reply count of every tag comes back.\n5. **Check Quote** stops the quote if a tag was not found or a `{{tag}}` is left anywhere.\n6. **Export PDF** (Drive Download, Google File Conversion > Google Docs = PDF) and **Draft for Client** (Gmail draft with the PDF). You review and send it.\n7. Swap **Sample Quote Data** for your trigger (a form, a CRM webhook). Keep the field names.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 680,
+        "width": 600,
+        "color": 7
+      },
+      "id": "ddceca75-a4b8-4171-8faf-80eefddeaf44",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -480
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "19562f8f-7905-46de-a0b1-addf80e6e34f",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"client_name\": \"Riverside Dental\",\n  \"client_email\": \"office@example.com\",\n  \"tax_rate\": 0.0825,\n  \"valid_days\": 30,\n  \"items\": [\n    {\n      \"description\": \"Workflow setup: new patient intake\",\n      \"qty\": 1,\n      \"unit_price\": 650\n    },\n    {\n      \"description\": \"Monthly support hours\",\n      \"qty\": 3,\n      \"unit_price\": 95\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "e426cab1-1581-4fef-a139-efcacbc9ce60",
+      "name": "Sample Quote Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns one quote request into the values for the template tags.\nconst q = $input.first().json;\nconst usd = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst items = (q.items || []).map(i => ({ desc: String(i.description || '').trim(), qty: Number(i.qty) || 0, price: Number(i.unit_price) || 0 }))\n  .filter(i => i.desc && i.qty > 0);\nif (!items.length) throw new Error('Quote has no line items');\nconst subtotal = items.reduce((s, i) => s + i.qty * i.price, 0);\nconst taxRate = Number(q.tax_rate || 0);          // 0.0825 = 8.25%\nconst tax = Math.round(subtotal * taxRate * 100) / 100;\nconst total = Math.round((subtotal + tax) * 100) / 100;\nconst today = $now.toFormat('yyyy-MM-dd');\nreturn [{ json: {\n  quote_number: 'Q-' + $now.toFormat('yyyyMMdd-HHmm'),\n  quote_date: $now.toFormat('MMMM d, yyyy'),\n  valid_until: $now.plus({ days: Number(q.valid_days || 30) }).toFormat('MMMM d, yyyy'),\n  client_name: String(q.client_name || '').trim(),\n  client_email: String(q.client_email || '').trim().toLowerCase(),\n  line_items: items.map(i => `${i.qty} x ${i.desc} @ ${usd(i.price)} = ${usd(i.qty * i.price)}`).join('\\n'),\n  subtotal: usd(subtotal),\n  tax: usd(tax),\n  total: usd(total),\n  created: today,\n} }];"
+      },
+      "id": "8e1ec4af-5220-4133-9b8f-7bb60b9445c9",
+      "name": "Build Quote Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "copy",
+        "fileId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "name": "=Quote {{ $json.quote_number }} - {{ $json.client_name }}",
+        "options": {}
+      },
+      "id": "3c73e86c-9ff0-4c4f-96c0-947002e99db9",
+      "name": "Copy Template",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $json.id }}",
+        "simple": false,
+        "actionsUi": {
+          "actionFields": [
+            {
+              "object": "text",
+              "action": "replaceAll",
+              "text": "{{client_name}}",
+              "replaceText": "={{ $('Build Quote Fields').item.json.client_name }}",
+              "matchCase": true
+            },
+            {
+              "object": "text",
+              "action": "replaceAll",
+              "text": "{{quote_number}}",
+              "replaceText": "={{ $('Build Quote Fields').item.json.quote_number }}",
+              "matchCase": true
+            },
+            {
+              "object": "text",
+              "action": "replaceAll",
+              "text": "{{quote_date}}",
+              "replaceText": "={{ $('Build Quote Fields').item.json.quote_date }}",
+              "matchCase": true
+            },
+            {
+              "object": "text",
+              "action": "replaceAll",
+              "text": "{{valid_until}}",
+              "replaceText": "={{ $('Build Quote Fields').item.json.valid_until }}",
+              "matchCase": true
+            },
+            {
+              "object": "text",
+              "action": "replaceAll",
+              "text": "{{line_items}}",
+              "replaceText": "={{ $('Build Quote Fields').item.json.line_items }}",
+              "matchCase": true
+            },
+            {
+              "object": "text",
+              "action": "replaceAll",
+              "text": "{{subtotal}}",
+              "replaceText": "={{ $('Build Quote Fields').item.json.subtotal }}",
+              "matchCase": true
+            },
+            {
+              "object": "text",
+              "action": "replaceAll",
+              "text": "{{tax}}",
+              "replaceText": "={{ $('Build Quote Fields').item.json.tax }}",
+              "matchCase": true
+            },
+            {
+              "object": "text",
+              "action": "replaceAll",
+              "text": "{{total}}",
+              "replaceText": "={{ $('Build Quote Fields').item.json.total }}",
+              "matchCase": true
+            }
+          ]
+        }
+      },
+      "id": "b5dcfd83-10ec-47e9-ad02-dd6faae3e194",
+      "name": "Fill Quote Tags",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "documentURL": "={{ $('Copy Template').item.json.id }}",
+        "simple": false
+      },
+      "id": "9e942cbe-23a8-45ae-87dd-91aae012c633",
+      "name": "Get Filled Doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Two checks before anything leaves: every tag was replaced at least once,\n// and no {{tag}} is left anywhere in the body (paragraphs AND table cells).\nconst TAGS = ['{{client_name}}', '{{quote_number}}', '{{quote_date}}', '{{valid_until}}',\n              '{{line_items}}', '{{subtotal}}', '{{tax}}', '{{total}}'];\nconst replies = $('Fill Quote Tags').first().json.replies || [];\nconst notReplaced = [];\nTAGS.forEach((tag, i) => {\n  const n = replies[i]?.replaceAllText?.occurrencesChanged ?? 0;   // missing = 0\n  if (n < 1) notReplaced.push(tag);\n});\n\n// Walk the raw document. Text of one paragraph can be split over several runs, so join them first.\nconst paragraphs = [];\nconst walk = node => {\n  if (Array.isArray(node)) return node.forEach(walk);\n  if (!node || typeof node !== 'object') return;\n  if (node.paragraph) {\n    paragraphs.push((node.paragraph.elements || []).map(e => e.textRun?.content ?? '').join(''));\n    return;\n  }\n  Object.values(node).forEach(walk);\n};\nconst doc = $input.first().json;\nwalk(doc.body?.content ?? []);\nconst leftovers = [...new Set(paragraphs.join('\\n').match(/\\{\\{\\s*[\\w.-]+\\s*\\}\\}/g) || [])];\n\nreturn [{ json: {\n  ok: notReplaced.length === 0 && leftovers.length === 0,\n  not_replaced: notReplaced,\n  leftovers,\n  document_id: doc.documentId,\n  title: doc.title,\n} }];"
+      },
+      "id": "9b449548-7209-4765-97dc-291f1c1ceb1a",
+      "name": "Check Quote",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "53e62576-8745-42d5-bdf2-433b27e84b31",
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5d456ff5-5b68-48ec-bb8b-f9a21e73a1d6",
+      "name": "Quote Clean?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Copy Template').item.json.id }}",
+          "mode": "id"
+        },
+        "options": {
+          "googleFileConversion": {
+            "conversion": {
+              "docsToFormat": "application/pdf"
+            }
+          },
+          "fileName": "=Quote {{ $('Build Quote Fields').item.json.quote_number }}.pdf"
+        }
+      },
+      "id": "debe1d3f-570b-43fa-b387-986c50358b01",
+      "name": "Export PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1780,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=Your quote {{ $('Build Quote Fields').item.json.quote_number }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Build Quote Fields').item.json.client_name }},\n\nThanks for your request. Your quote is attached (total {{ $('Build Quote Fields').item.json.total }}, valid until {{ $('Build Quote Fields').item.json.valid_until }}).\n\nReply to this email with any questions.\n\nBest regards,\n[Your business]",
+        "options": {
+          "sendTo": "={{ $('Build Quote Fields').item.json.client_email }}",
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "id": "1670da6c-6b3c-419d-84bb-c5cea0d147e1",
+      "name": "Draft for Client",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2000,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#quotes",
+          "mode": "name"
+        },
+        "text": "=Quote {{ $('Build Quote Fields').item.json.quote_number }} for {{ $('Build Quote Fields').item.json.client_name }} was NOT sent. Tags not replaced: {{ $json.not_replaced.join(', ') || 'none' }}. Left in the doc: {{ $json.leftovers.join(', ') || 'none' }}. Doc: https://docs.google.com/document/d/{{ $json.document_id }}/edit",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "093ed617-2c43-4819-bc6b-ce6ef6dfc820",
+      "name": "Quote Needs a Look",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1780,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Sample Quote Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Quote Data": {
+      "main": [
+        [
+          {
+            "node": "Build Quote Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Quote Fields": {
+      "main": [
+        [
+          {
+            "node": "Copy Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Copy Template": {
+      "main": [
+        [
+          {
+            "node": "Fill Quote Tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fill Quote Tags": {
+      "main": [
+        [
+          {
+            "node": "Get Filled Doc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Filled Doc": {
+      "main": [
+        [
+          {
+            "node": "Check Quote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Quote": {
+      "main": [
+        [
+          {
+            "node": "Quote Clean?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Clean?": {
+      "main": [
+        [
+          {
+            "node": "Export PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Quote Needs a Look",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export PDF": {
+      "main": [
+        [
+          {
+            "node": "Draft for Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

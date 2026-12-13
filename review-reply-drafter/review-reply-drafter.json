@@ -1,0 +1,269 @@
+{
+  "name": "Customer review reply drafter: Gemini Message a Model with JSON output and a human check",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Customer review reply drafter (Google Gemini node)\n\n**Setup (about 10 minutes)**\n1. **Sample Reviews** holds 3 test reviews. Replace it with your source (Google Sheets, a webhook).\n2. **Draft Reply**: Text > Message a Model. Pick a model from the list (a stable one rather than a preview). Options set: System Message, Output Content as JSON on, Include Merged Response, **Maximum Number of Tokens 1024** (when you add this option it starts at 16, far too low), Temperature 1.\n3. Settings: Retry On Fail, 3 tries, 5000 ms apart (helps with HTTP 429 rate limits).\n4. Output Content as JSON asks for JSON but takes no schema, so **Parse Draft** checks the keys.\n5. **Low Rating?** (3 stars or less, or a parse problem) goes to Slack for a person. Others are logged to the Google Sheet tab **Replies** (review_id, rating, reply, tone, drafted_at).\n\nNothing is posted publicly. A person copies the approved reply.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 700,
+        "width": 640,
+        "color": 7
+      },
+      "id": "c857d055-5fa7-4e27-9569-8dacac3fe0b8",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -640
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "fd297785-02d6-484e-bcc7-0ecc89c397ce",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Test data only. Replace with your review source.\nreturn [\n  { json: { review_id: 'r1', rating: 5, author: 'Dana', text: 'Fast service and the technician explained everything.' } },\n  { json: { review_id: 'r2', rating: 2, author: 'Chris', text: 'Showed up two hours late and nobody called.' } },\n  { json: { review_id: 'r3', rating: 4, author: 'Lee', text: 'Good work, a bit pricey.' } },\n];"
+      },
+      "id": "3e22b2fc-2ea3-4fd2-9ecc-ed9dfe1014fb",
+      "name": "Sample Reviews",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Rating: {{ $json.rating }} of 5\nReviewer: {{ $json.author }}\nReview: {{ $json.text }}",
+              "role": "user"
+            }
+          ]
+        },
+        "simplify": true,
+        "jsonOutput": true,
+        "options": {
+          "includeMergedResponse": true,
+          "systemMessage": "You write short public replies to customer reviews for a small local business. Be warm and specific, 2 to 4 sentences, no emojis, no discounts or promises, never argue. For 3 stars or less, apologize once and invite the customer to call. Answer as JSON: {\"reply\": \"...\", \"tone\": \"thanks|apology|mixed\"}.",
+          "maxOutputTokens": 1024,
+          "temperature": 1
+        }
+      },
+      "id": "40f5dd22-3de1-4ce5-877c-1ce1ae03a3ef",
+      "name": "Draft Reply",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Output Content as JSON has no schema: check the keys ourselves.\nreturn $input.all().map((item, i) => {\n  const review = $('Sample Reviews').itemMatching(i).json;\n  const raw = item.json.mergedResponse || item.json.content?.parts?.[0]?.text || '';\n  let d = {};\n  try { d = JSON.parse(raw); } catch (e) { d = {}; }\n  const ok = typeof d.reply === 'string' && d.reply.trim().length > 20;\n  return { json: { review_id: review.review_id, rating: review.rating, author: review.author,\n    review: review.text, reply: ok ? d.reply.trim() : '', tone: d.tone || '', ok,\n    drafted_at: $now.toISO(), raw: ok ? '' : raw } };\n});"
+      },
+      "id": "8a18e242-dc46-4df7-af9c-a940597395b6",
+      "name": "Parse Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        820,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6b5c4393-e811-48db-993b-e77fb36ed27e",
+              "leftValue": "={{ $json.rating }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              },
+              "rightValue": 3
+            },
+            {
+              "id": "53995420-9046-4b6c-a0a1-211e2387bc0e",
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "fc3ce175-e5ec-4e1e-a155-5dcd644074c6",
+      "name": "Low Rating?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1060,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#reviews",
+          "mode": "name"
+        },
+        "text": "=Review {{ $json.review_id }} ({{ $json.rating }} stars) by {{ $json.author }}:\n> {{ $json.review }}\n\nSuggested reply:\n{{ $json.reply || 'Gemini gave no usable draft: ' + $json.raw }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "f76fad32-1fda-41e9-871d-4dcfbc5763f1",
+      "name": "Ask Owner",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "18bf25f4-c42b-4771-853e-e35104a17a10",
+      "name": "Log Reply",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1300,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Sample Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Reviews": {
+      "main": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Reply": {
+      "main": [
+        [
+          {
+            "node": "Parse Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Draft": {
+      "main": [
+        [
+          {
+            "node": "Low Rating?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Low Rating?": {
+      "main": [
+        [
+          {
+            "node": "Ask Owner",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

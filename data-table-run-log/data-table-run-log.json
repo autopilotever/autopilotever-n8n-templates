@@ -1,0 +1,371 @@
+{
+  "name": "Run log and error log in a data table",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Run log in a data table, with an error log and 30 day cleanup\n\n**Setup (about 10 minutes)**\n1. Create a data table `run_log` with columns workflow (String), status (String), items (Number), message (String). Data tables add id, createdAt and updatedAt on their own.\n2. **Every Hour** stands in for your own trigger. Replace **Your Work Here** with your real steps.\n3. **Build Log Row** counts the items and writes one success row per run.\n4. **When a Workflow Fails** logs errors. Publish this workflow, then pick it as the Error Workflow in the Settings of every workflow you want to watch.\n5. **Daily Cleanup** deletes rows older than 30 days (createdAt is Less Than the cutoff). **Dry Run is ON**: check the output first, then turn it off in Delete Old Rows > Options.\n\nData tables share one storage limit per instance (200 MiB by default per the n8n docs), so keep the cleanup on.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 720,
+        "width": 580,
+        "color": 7
+      },
+      "id": "c1d7bbc8-426e-417a-a6d5-6e7d23f2ca11",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "0836930a-27d0-49e9-8be0-ee36835a3e95",
+      "name": "Every Hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Placeholder for your real steps. Returns three sample items.\nreturn [{ json: { order: 'A-1001' } }, { json: { order: 'A-1002' } }, { json: { order: 'A-1003' } }];"
+      },
+      "id": "5d1b9d3e-dea2-4114-a357-b2e81599160a",
+      "name": "Your Work Here",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0f84c8b0-d664-4fa8-8a84-39608f2d2472",
+              "name": "workflow",
+              "value": "={{ $workflow.name }}",
+              "type": "string"
+            },
+            {
+              "id": "884cd094-e0ce-470c-b8ad-09e0137a19c1",
+              "name": "status",
+              "value": "success",
+              "type": "string"
+            },
+            {
+              "id": "1fad36d4-36d7-468a-bf3c-f878d8c7ebba",
+              "name": "items",
+              "value": "={{ $input.all().length }}",
+              "type": "number"
+            },
+            {
+              "id": "36b60b86-ff2d-48a5-8a8f-4a73f66ebbbd",
+              "name": "message",
+              "value": "=Execution {{ $execution.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f5f91323-3556-43b3-a708-9b94f9c8f0cf",
+      "name": "Build Log Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        480,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "run_log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow": "={{ $json.workflow }}",
+            "status": "={{ $json.status }}",
+            "items": "={{ $json.items }}",
+            "message": "={{ $json.message }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "items",
+              "displayName": "items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "d73505f1-e142-4276-a642-b15dfdd97118",
+      "name": "Log Run",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1271866e-3373-4a5c-9d79-a769563ec23c",
+      "name": "When a Workflow Fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "run_log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow": "={{ $json.workflow.name }}",
+            "status": "error",
+            "items": "0",
+            "message": "={{ ($json.execution.lastNodeExecuted ?? '') + ': ' + ($json.execution.error?.message ?? '') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "items",
+              "displayName": "items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b999dc19-ac55-41e0-8a71-847c1b44d729",
+      "name": "Log Error",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 3
+            }
+          ]
+        }
+      },
+      "id": "8ac58492-6861-4096-8fb2-3a6287903c2c",
+      "name": "Daily Cleanup",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "value": "run_log",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "createdAt",
+              "condition": "lt",
+              "keyValue": "={{ $now.minus(30, 'days').toISO() }}"
+            }
+          ]
+        },
+        "options": {
+          "dryRun": true
+        }
+      },
+      "id": "3714f21d-bd9f-4e78-9ca0-b880df063114",
+      "name": "Delete Old Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        520
+      ]
+    }
+  ],
+  "connections": {
+    "Every Hour": {
+      "main": [
+        [
+          {
+            "node": "Your Work Here",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your Work Here": {
+      "main": [
+        [
+          {
+            "node": "Build Log Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Log Row": {
+      "main": [
+        [
+          {
+            "node": "Log Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When a Workflow Fails": {
+      "main": [
+        [
+          {
+            "node": "Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Cleanup": {
+      "main": [
+        [
+          {
+            "node": "Delete Old Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

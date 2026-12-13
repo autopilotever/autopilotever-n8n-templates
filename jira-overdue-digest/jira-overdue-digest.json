@@ -1,0 +1,141 @@
+{
+  "name": "Daily overdue Jira issues digest in Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily overdue Jira issues digest in Slack\n\n**Setup (about 10 minutes)**\n1. **Every Weekday 9 AM** runs Monday to Friday (workflow timezone America/New_York, change it in Settings).\n2. **Get Overdue Issues** = Issue > Get Many with JQL `duedate < startOfDay() AND statusCategory != Done ORDER BY duedate ASC`. Add `AND project = ENG` for one project. Fields are limited to summary, assignee, duedate and status.\n3. When nothing is overdue, Get Many returns no items and the run stops (no empty Slack post).\n4. **Build Digest** writes one line per issue. Change `jiraSite` to your Jira URL for the links.\n5. **Post Digest** goes to `#eng-standup` (change the channel).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 620,
+        "width": 580,
+        "color": 7
+      },
+      "id": "bb8403ab-3653-412d-b6eb-6423432cfb7d",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "31b1d08e-b1ad-4b1c-8b11-37d2d2b77267",
+      "name": "Every Weekday 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jiraVersion": "cloud",
+        "resource": "issue",
+        "operation": "getAll",
+        "returnAll": true,
+        "options": {
+          "jql": "duedate < startOfDay() AND statusCategory != Done ORDER BY duedate ASC",
+          "fields": "summary,assignee,duedate,status"
+        }
+      },
+      "id": "de1173ed-2e5c-4b59-9301-5a167f857b8f",
+      "name": "Get Overdue Issues",
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One Slack message for all overdue issues.\nconst jiraSite = 'https://your-domain.atlassian.net';\nconst lines = $input.all().map(i => {\n  const f = i.json.fields ?? {};\n  const who = f.assignee?.displayName ?? 'unassigned';\n  return `- <${jiraSite}/browse/${i.json.key}|${i.json.key}> ${f.summary} (due ${f.duedate}, ${who}, ${f.status?.name ?? ''})`;\n});\nreturn [{ json: { count: lines.length, text: `*${lines.length} overdue Jira issue(s)*\\n` + lines.join('\\n') } }];"
+      },
+      "id": "e11571de-5496-45f8-88fd-19434071d5fc",
+      "name": "Build Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#eng-standup",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "f217e988-3ea4-4ff0-812e-c3431f1dd48f",
+      "name": "Post Digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every Weekday 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Overdue Issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Overdue Issues": {
+      "main": [
+        [
+          {
+            "node": "Build Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Digest": {
+      "main": [
+        [
+          {
+            "node": "Post Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
