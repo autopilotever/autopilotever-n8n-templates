@@ -1,0 +1,239 @@
+{
+  "name": "Daily order digest with the Aggregate node",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily order digest: many items into one email\n\n**What it shows:** Aggregate turns the paid orders (4 items in the sample) into ONE item with lists, so the email step runs once instead of four times.\n\n**Setup (about 10 minutes)**\n1. **Every Morning** runs at 7:00 (workflow time zone, see Settings).\n2. Replace **Sample Orders** with your real source.\n3. **Paid Only** keeps orders with status `paid`.\n4. **Combine Orders** (Aggregate, Individual Fields): `order`, `customer`, `total`, and `items` renamed to `all_items` with Merge Lists ON (one flat list instead of a list of lists).\n5. **Build Email** sums the totals and joins the lists.\n6. **Send Digest**: connect Gmail and put your address in To.\n\nIf no order is paid, Paid Only outputs nothing and the rest does not run (no empty email). Turn on Always Output Data on Paid Only if you want a \"no orders\" mail.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 580,
+        "color": 7
+      },
+      "id": "35640a8a-8e47-45b9-b805-48ec43593df6",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "4dc73708-33da-46c9-b86d-a511d33333a3",
+      "name": "Every Morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sample orders. Replace this node with your real source (Shopify, Sheets, a database...).\nreturn [\n  { order: 1001, customer: 'Rivera Plumbing', status: 'paid', total: 240.5, items: ['Valve kit', 'Labor'] },\n  { order: 1002, customer: 'Oak Street Cafe', status: 'paid', total: 89.0, items: ['Filter'] },\n  { order: 1003, customer: 'Lee Dental', status: 'paid', total: 410.0, items: ['Water heater', 'Labor'] },\n  { order: 1004, customer: 'Bright Yoga', status: 'pending', total: 55.0, items: ['Hose'] },\n  { order: 1005, customer: 'Oak Street Cafe', status: 'paid', total: 120.0, items: ['Labor'] },\n  { order: 1006, customer: 'Mason Realty', status: 'refunded', total: 75.0, items: ['Trap'] },\n].map(json => ({ json }));"
+      },
+      "id": "8c19b806-1ece-4fbd-9239-8ec612dd03d5",
+      "name": "Sample Orders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "68237770-0e72-48db-b31b-a7127308cc99",
+              "leftValue": "={{ $json.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "paid"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "188d804a-56a7-4404-972c-adaa04f8edf7",
+      "name": "Paid Only",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "order",
+              "renameField": false
+            },
+            {
+              "fieldToAggregate": "customer",
+              "renameField": false
+            },
+            {
+              "fieldToAggregate": "total",
+              "renameField": false
+            },
+            {
+              "fieldToAggregate": "items",
+              "renameField": true,
+              "outputFieldName": "all_items"
+            }
+          ]
+        },
+        "options": {
+          "mergeLists": true
+        }
+      },
+      "id": "ca50f00d-ea4d-4e41-9d65-50db48dad1ae",
+      "name": "Combine Orders",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "79ab1602-cd98-48e0-b023-e7032400497f",
+              "name": "subject",
+              "value": "=Paid orders: {{ $json.order.length }} for ${{ $json.total.reduce((a, b) => a + b, 0).toFixed(2) }}",
+              "type": "string"
+            },
+            {
+              "id": "7cbb4d3e-917c-4180-ada7-ad4597928763",
+              "name": "body",
+              "value": "={{ $json.order.map((o, i) => '#' + o + '  ' + $json.customer[i] + '  $' + $json.total[i].toFixed(2)).join('\\n') }}\n\nItems sold: {{ $json.all_items.join(', ') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5500c6fe-0275-4002-8b70-35e96a583591",
+      "name": "Build Email",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d6ad1e6b-4376-4aac-8fac-fe1be9cb0bc6",
+      "name": "Send Digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "webhookId": "c32ecc3e-90db-4cee-923a-e516b75b020d"
+    }
+  ],
+  "connections": {
+    "Every Morning": {
+      "main": [
+        [
+          {
+            "node": "Sample Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Orders": {
+      "main": [
+        [
+          {
+            "node": "Paid Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paid Only": {
+      "main": [
+        [
+          {
+            "node": "Combine Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Orders": {
+      "main": [
+        [
+          {
+            "node": "Build Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email": {
+      "main": [
+        [
+          {
+            "node": "Send Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

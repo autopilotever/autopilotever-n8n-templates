@@ -1,0 +1,354 @@
+{
+  "name": "Plumbing lead triage (emergency vs routine)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Plumbing lead triage: emergency or routine\n\n**Setup (about 20 minutes)**\n1. **New Lead** is a POST webhook for your website form. Send JSON with `name`, `phone`, `email`, `address`, `message`. Add Header Auth before you go live.\n2. **OpenAI Chat Model**: connect OpenAI. **Classify Lead** returns urgency (emergency or routine), job type and a one-line summary. Edit the system message: what counts as an emergency for YOUR shop.\n3. **Log Lead**: connect Google Sheets, every lead is logged.\n4. **Text On-Call Plumber** (Twilio): put your Twilio number in From and the on-call phone in To. US numbers need A2P 10DLC registration.\n5. **Send Acknowledgement** (Gmail): routine leads get an email that the office will call back.\n\nKeep a human in charge: the AI only sorts. Burst pipes and gas smells still need a phone number on your site.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 680,
+        "width": 600,
+        "color": 7
+      },
+      "id": "6ac9fa4f-79fe-46be-be9b-a6dfaf183823",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -660
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "plumbing-lead",
+        "options": {}
+      },
+      "id": "c4bfe16d-72cc-4e0e-920a-a7e62df764c5",
+      "name": "New Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "078d2afd-534a-4b69-b5d4-bb3d695783f7"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Name: {{ $json.body.name }}\nAddress: {{ $json.body.address }}\nMessage: {{ $json.body.message }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You sort service requests for a plumbing company. Return:\n- urgency: \"emergency\" for active leaks, burst pipes, no water, sewage backup, no heat/hot water in winter, or a gas smell (tell them to leave and call the gas company); otherwise \"routine\"\n- job_type: one of leak, drain, water heater, toilet, sewer, fixture install, inspection, other\n- summary: one sentence for the plumber, with the address if given\nOnly use what the customer wrote."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "80266710-a046-4d8e-9eba-531ee2fbcb0e",
+      "name": "Classify Lead",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "07d89466-cadf-40a6-a2d5-3d32673c1647",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        180,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "autoFix": false,
+        "jsonSchemaExample": "{\n  \"urgency\": \"emergency\",\n  \"job_type\": \"leak\",\n  \"summary\": \"Water pouring from ceiling, 12 Elm St.\"\n}"
+      },
+      "id": "771a3ab1-5ff8-451d-bd2e-efa6dfca6ba6",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        400,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6b975ac7-15ca-49bf-ae88-9fae5d6d7ca2",
+              "name": "received",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "cf9872da-a40c-42f5-908c-7219c9200903",
+              "name": "name",
+              "value": "={{ $('New Lead').item.json.body.name }}",
+              "type": "string"
+            },
+            {
+              "id": "8230f45d-1505-49e2-88bf-92b3decdf23f",
+              "name": "phone",
+              "value": "={{ $('New Lead').item.json.body.phone }}",
+              "type": "string"
+            },
+            {
+              "id": "bffecdc6-9d16-457b-a867-a6b2e7c29c7d",
+              "name": "email",
+              "value": "={{ $('New Lead').item.json.body.email }}",
+              "type": "string"
+            },
+            {
+              "id": "0f40b08f-cb1a-4959-83a8-0890479959e3",
+              "name": "address",
+              "value": "={{ $('New Lead').item.json.body.address }}",
+              "type": "string"
+            },
+            {
+              "id": "e3d1f932-9f79-48ba-9f15-e1abebc62831",
+              "name": "urgency",
+              "value": "={{ $json.output.urgency }}",
+              "type": "string"
+            },
+            {
+              "id": "ec371b55-1026-455d-b1b2-bed5c46cb87e",
+              "name": "job_type",
+              "value": "={{ $json.output.job_type }}",
+              "type": "string"
+            },
+            {
+              "id": "dd156184-1158-4f18-8211-17eaa2bc594d",
+              "name": "summary",
+              "value": "={{ $json.output.summary }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "61c8a094-28c1-4432-b783-d1590f780572",
+      "name": "Lead Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "7dc02875-07a1-4832-93ee-e3916718a592",
+      "name": "Log Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        860,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "d95ee303-42c0-4645-8154-ec617f186c35",
+              "leftValue": "={{ $json.urgency }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "emergency"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "ae18fc50-2a4d-4957-9091-31603049916f",
+      "name": "Emergency?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        860,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+15550000000",
+        "to": "+15550000001",
+        "message": "=EMERGENCY {{ $json.job_type }}: {{ $json.summary }} Call {{ $json.name }} at {{ $json.phone }}",
+        "options": {}
+      },
+      "id": "43424443-4499-4973-aaf8-75d77ee293f7",
+      "name": "Text On-Call Plumber",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "We got your request",
+        "emailType": "text",
+        "message": "=Hi {{ $json.name }},\n\nThanks for reaching out. Our office will call you back during business hours to book a time.\n\nIf water is leaking right now, please call us instead.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "5e819111-b8bf-4393-8e3b-45e0fa26c8d2",
+      "name": "Send Acknowledgement",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        0
+      ],
+      "webhookId": "2af14f69-9887-459f-8aa7-5e9ef0c26348"
+    }
+  ],
+  "connections": {
+    "New Lead": {
+      "main": [
+        [
+          {
+            "node": "Classify Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classify Lead",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Classify Lead",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Lead": {
+      "main": [
+        [
+          {
+            "node": "Lead Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Row": {
+      "main": [
+        [
+          {
+            "node": "Log Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Emergency?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Emergency?": {
+      "main": [
+        [
+          {
+            "node": "Text On-Call Plumber",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Acknowledgement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

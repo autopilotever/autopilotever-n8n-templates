@@ -1,0 +1,204 @@
+{
+  "name": "Research brief with sources (Perplexity)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Research brief with sources (Perplexity Agent API)\n\n**Setup (about 10 minutes)**\n1. **Research Request** is a form: topic + what you need it for. Copy the Production URL after publishing.\n2. **Research Topic** (Perplexity, Agent > Create Response): create a Perplexity API credential (API key from the Perplexity API console, pay as you go). Model is set By ID to `perplexity/sonar`; pick another one from the list if you like.\n   Web search is opt-in: Options > Tools = `[{\"type\":\"web_search\"}]`. Without it the answer has no sources.\n   Max Steps 3 keeps cost and time down. Simplify Output is ON (output_text, citations, usage).\n3. **Format Result** joins the source URLs and reads the cost from `usage.cost.total_cost`.\n4. **Save Brief**: connect Google Sheets, columns topic, answer, sources, cost_usd, created.\n\nCheck the cost column after the first runs: real search results add input tokens.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 660,
+        "width": 620,
+        "color": 7
+      },
+      "id": "d96fbdb6-b468-49ba-8b7d-b85499c851e3",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -640
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Research request",
+        "formDescription": "Get a short, sourced brief in your Google Sheet.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Topic",
+              "fieldName": "topic",
+              "requiredField": true,
+              "placeholder": "e.g. new US rules for SMS marketing"
+            },
+            {
+              "fieldLabel": "What is it for?",
+              "fieldName": "purpose",
+              "fieldType": "textarea",
+              "placeholder": "e.g. a client newsletter, a sales call"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f1a5a06e-1896-44db-b3bf-863d03b28cc0",
+      "name": "Research Request",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "47c88d37-ba24-4952-a709-7cf2a38bd995"
+    },
+    {
+      "parameters": {
+        "resource": "agent",
+        "operation": "createResponse",
+        "input": "=Research this topic and write a short brief (5-8 bullet points, newest facts first).\nTopic: {{ $json.topic }}\nPurpose: {{ $json.purpose }}",
+        "model": {
+          "__rl": true,
+          "value": "perplexity/sonar",
+          "mode": "id"
+        },
+        "simplify": true,
+        "options": {
+          "instructions": "Use web search. Put a date on every fact if the source has one. Say clearly when sources disagree. No marketing language.",
+          "maxOutputTokens": 1024,
+          "maxSteps": 3,
+          "tools": "[{\"type\":\"web_search\"}]"
+        }
+      },
+      "id": "533b9d85-0150-4beb-b2ab-faaf84bf2af2",
+      "name": "Research Topic",
+      "type": "n8n-nodes-base.perplexity",
+      "typeVersion": 3,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4719c4c4-be76-4cad-979b-98273ffa3a0e",
+              "name": "topic",
+              "value": "={{ $('Research Request').item.json.topic }}",
+              "type": "string"
+            },
+            {
+              "id": "08b7f544-a032-4db4-846a-b6d8acbe19c2",
+              "name": "answer",
+              "value": "={{ $json.output_text }}",
+              "type": "string"
+            },
+            {
+              "id": "625aabf0-fd10-45c8-9846-2192f7d4ca5d",
+              "name": "sources",
+              "value": "={{ ($json.citations ?? []).map(c => c.url).join('\\n') }}",
+              "type": "string"
+            },
+            {
+              "id": "30f67e46-589a-4165-b70d-efe6ed5a9561",
+              "name": "cost_usd",
+              "value": "={{ $json.usage?.cost?.total_cost ?? null }}",
+              "type": "number"
+            },
+            {
+              "id": "7f16de91-8581-4c26-b93c-f244f54b4507",
+              "name": "created",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ea4f887d-7d3f-4d24-b1cf-ff5488e15a73",
+      "name": "Format Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "fe6d3d47-3b83-4d85-a00d-b12352181a5c",
+      "name": "Save Brief",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        780,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Research Request": {
+      "main": [
+        [
+          {
+            "node": "Research Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research Topic": {
+      "main": [
+        [
+          {
+            "node": "Format Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Result": {
+      "main": [
+        [
+          {
+            "node": "Save Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

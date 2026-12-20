@@ -1,0 +1,434 @@
+{
+  "name": "Drive to YouTube with AI metadata and approval",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Drive folder to YouTube with AI metadata and approval\n\nDrop a finished video into a Google Drive folder. AI writes the title, description and tags, you approve in Slack, n8n uploads it as a private, scheduled video and logs it.\n\n**Setup (about 30 minutes)**\n1. **New Video in Folder**: connect Google Drive, pick the folder. Put a short brief in the file description in Drive (topic, who it is for, links).\n2. **OpenAI Chat Model**: connect your OpenAI key. Edit the system message in **Write Metadata** (channel, tone, what never to claim).\n3. **Clean Metadata** enforces YouTube limits: title 100 characters, description 5,000 without < or >, tags 500 characters in total, and sets Publish At to the next day 15:00 UTC (change `PUBLISH_HOUR_UTC`).\n4. **Approve in Slack**: connect Slack, set your channel. No answer in 24 hours = not uploaded.\n5. **Upload to YouTube**: create a YouTube OAuth2 credential (Google Cloud project with YouTube Data API v3), pick Region Code and Category. Privacy stays Private: Publish At only works with private videos.\n6. **Log Upload**: connect Google Sheets, pick a sheet with the columns file, video_id, title, publish_at.\n\nQuota: uploads have their own daily bucket (Google documents 100 uploads per day per project as of Dec 2026). Large files: self-hosted n8n with binary data on disk is safer than memory.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 760,
+        "width": 620,
+        "color": 7
+      },
+      "id": "ba63b8ba-b15b-481c-88c5-5c7a5c6e4bbd",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -700
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyHour"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "3bafe63b-c09c-499e-b738-6901d69bec7d",
+      "name": "New Video in Folder",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=File name: {{ $json.name }}\nBrief: {{ $json.description || \"no brief, use the file name\" }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You write YouTube metadata for a small business channel. Use only facts from the brief. Return title (under 90 characters, no clickbait), description (2 short paragraphs, then a line \"Links:\" if the brief has links; no < or > characters) and tags (8 to 15 short tags, no # sign)."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "f523b6c7-989c-41f4-8f52-53ee5c0fc97d",
+      "name": "Write Metadata",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "af51252c-66b4-4665-bea3-7aa1a3b6902e",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        200,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "autoFix": false,
+        "jsonSchemaExample": "{\n  \"title\": \"How to winterize an outdoor faucet in 5 minutes\",\n  \"description\": \"Short intro paragraph...\\n\\nSecond paragraph...\",\n  \"tags\": [\n    \"winterize faucet\",\n    \"outdoor faucet\",\n    \"home maintenance\"\n  ]\n}"
+      },
+      "id": "2eaa123b-e8eb-4f28-ad94-3f520d060380",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        420,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Enforce YouTube field limits and plan the publish time.\n// Limits from the YouTube Data API videos resource (Dec 2026): title 100 chars,\n// description 5,000 chars without < or >, tags 500 chars in total.\nconst PUBLISH_HOUR_UTC = 15; // next day at this hour (UTC)\nreturn $input.all().map(({ json }) => {\n  const out = json.output ?? {};\n  const title = String(out.title ?? '').replace(/[<>]/g, '').trim().slice(0, 100).trim();\n  const description = String(out.description ?? '').replace(/[<>]/g, '').trim().slice(0, 5000);\n  // The n8n YouTube node splits tags on \",\" without trimming, so join without spaces.\n  const tags = [];\n  let total = 0;\n  for (const raw of (Array.isArray(out.tags) ? out.tags : String(out.tags ?? '').split(','))) {\n    const t = String(raw).replace(/[#,<>]/g, '').trim();\n    if (!t || tags.includes(t)) continue;\n    const cost = t.length + (t.includes(' ') ? 2 : 0); // YouTube counts quotes around tags with spaces\n    if (total + cost + (tags.length ? 1 : 0) > 500) break;\n    total += cost + (tags.length ? 1 : 0);\n    tags.push(t);\n  }\n  const d = new Date();\n  d.setUTCDate(d.getUTCDate() + 1);\n  d.setUTCHours(PUBLISH_HOUR_UTC, 0, 0, 0);\n  return { json: { title, description, tags: tags.join(','), tagsLength: total, publishAt: d.toISOString() } };\n});"
+      },
+      "id": "1e8e6da6-4cd3-423e-8894-4798805c571f",
+      "name": "Clean Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#youtube",
+          "mode": "name"
+        },
+        "message": "=*New video ready:* {{ $('New Video in Folder').item.json.name }}\n*Title:* {{ $json.title }}\n*Publish:* {{ $json.publishAt }} (private until then)\n*Tags:* {{ $json.tags }}\n\n{{ $json.description }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Upload",
+            "disapproveLabel": "Skip"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "2dd5b597-479a-4557-83bd-f622d0530299",
+      "name": "Approve in Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        860,
+        0
+      ],
+      "webhookId": "33500d7a-543d-41d2-a8ae-c8fbd9eb3c4f"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "c552ea8d-c8d2-420b-bfab-7b547c749f82",
+              "leftValue": "={{ $json.data?.approved === true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8fbbfe71-41c7-45ca-b70a-69d1fcfa0ffd",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('New Video in Folder').item.json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "e72934a3-f19d-4485-961d-22f3548246c6",
+      "name": "Download Video",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1340,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Clean Metadata').item.json.title }}",
+        "regionCode": "",
+        "categoryId": "",
+        "binaryProperty": "data",
+        "options": {
+          "description": "={{ $('Clean Metadata').item.json.description }}",
+          "tags": "={{ $('Clean Metadata').item.json.tags }}",
+          "privacyStatus": "private",
+          "publishAt": "={{ $('Clean Metadata').item.json.publishAt }}",
+          "notifySubscribers": true,
+          "selfDeclaredMadeForKids": false
+        }
+      },
+      "id": "a2dc3f37-082d-4df8-9c1f-548cb39d67f7",
+      "name": "Upload to YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "339f53d9-b402-45c3-a75c-e498ae3627b7",
+              "name": "file",
+              "value": "={{ $('New Video in Folder').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "5bb3305c-d469-45c1-8a4f-b7cb478b1472",
+              "name": "video_id",
+              "value": "={{ $json.uploadId }}",
+              "type": "string"
+            },
+            {
+              "id": "90bbf50f-c045-4296-9d70-c62e133d62d7",
+              "name": "title",
+              "value": "={{ $('Clean Metadata').item.json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "c3eab503-cc47-45da-b161-52f143811acb",
+              "name": "publish_at",
+              "value": "={{ $('Clean Metadata').item.json.publishAt }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4252ca39-cb35-4774-a8cd-7805f3484e1f",
+      "name": "Log Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1820,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "13b8ded8-1c4d-4b35-9082-db9b813e9fb6",
+      "name": "Log Upload",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2060,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "New Video in Folder": {
+      "main": [
+        [
+          {
+            "node": "Write Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write Metadata",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Write Metadata",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Metadata": {
+      "main": [
+        [
+          {
+            "node": "Clean Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Metadata": {
+      "main": [
+        [
+          {
+            "node": "Approve in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve in Slack": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Download Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Video": {
+      "main": [
+        [
+          {
+            "node": "Upload to YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to YouTube": {
+      "main": [
+        [
+          {
+            "node": "Log Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Row": {
+      "main": [
+        [
+          {
+            "node": "Log Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

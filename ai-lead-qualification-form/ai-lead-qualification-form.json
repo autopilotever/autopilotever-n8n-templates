@@ -1,0 +1,402 @@
+{
+  "name": "AI lead qualification: form, extract, score, route",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI lead qualification: form, extract, score, route\n\n**Setup (about 25 minutes)**\n1. **Lead Form** (n8n Form Trigger): edit the fields. Publish to get the production form URL.\n2. **OpenAI Chat Model**: connect OpenAI. **Extract Lead Details** uses a JSON Schema, so fields the lead did not mention come back as null instead of being made up.\n3. **Score Lead** applies YOUR rubric (weights and thresholds at the top of the code): budget, timeline, decision maker, fit of the use case. The AI only extracts; the score is plain code you can audit.\n4. **Save Lead**: connect Google Sheets. Append or Update by `email`, so a lead who submits twice is one row.\n5. **Alert Sales** (Slack, HOT leads) and **Send Booking Link** (Gmail, WARM leads: replace YOUR_BOOKING_LINK). COLD leads are only saved.\n\nReview the tiers every few weeks: compare them with the deals you closed and change the weights.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 700,
+        "width": 600,
+        "color": 7
+      },
+      "id": "49dcefac-6087-4045-b04e-baaab420e455",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -700
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Tell us about your project",
+        "formDescription": "We reply within one business day.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "fieldName": "name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Work email",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company",
+              "fieldName": "company"
+            },
+            {
+              "fieldLabel": "Budget",
+              "fieldName": "budget",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Not sure yet"
+                  },
+                  {
+                    "option": "Under $1,500"
+                  },
+                  {
+                    "option": "$1,500 to $5,000"
+                  },
+                  {
+                    "option": "Over $5,000"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "When do you want to start?",
+              "fieldName": "timeline",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Within 30 days"
+                  },
+                  {
+                    "option": "Within 3 months"
+                  },
+                  {
+                    "option": "Later"
+                  },
+                  {
+                    "option": "Not sure"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "What do you need help with?",
+              "fieldName": "message",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b8f04fc9-1061-4764-8bb3-321a074e481c",
+      "name": "Lead Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "afd4fcfd-ec3f-4bbe-b512-b14296575b64"
+    },
+    {
+      "parameters": {
+        "text": "=Company: {{ $json.company }}\nBudget (form): {{ $json.budget }}\nStart (form): {{ $json.timeline }}\nMessage: {{ $json.message }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"budget_range\": {\n      \"type\": [\n        \"string\",\n        \"null\"\n      ],\n      \"description\": \"Budget the lead stated, as written. Null if not stated.\"\n    },\n    \"budget_usd\": {\n      \"type\": [\n        \"number\",\n        \"null\"\n      ],\n      \"description\": \"Budget as a number in USD if a number was given, else null.\"\n    },\n    \"timeline\": {\n      \"type\": [\n        \"string\",\n        \"null\"\n      ],\n      \"description\": \"One of: now (within 30 days), this_quarter (within 90 days), later, unknown (not said).\"\n    },\n    \"decision_maker\": {\n      \"type\": [\n        \"boolean\",\n        \"null\"\n      ],\n      \"description\": \"True if the lead says they decide or own the budget. Null if not said.\"\n    },\n    \"use_case\": {\n      \"type\": [\n        \"string\",\n        \"null\"\n      ],\n      \"description\": \"What they want to solve, in a few words.\"\n    },\n    \"fit\": {\n      \"type\": [\n        \"string\",\n        \"null\"\n      ],\n      \"description\": \"One of: strong, partial, none. How well the use case matches the services listed in the system prompt.\"\n    },\n    \"evidence\": {\n      \"type\": [\n        \"string\",\n        \"null\"\n      ],\n      \"description\": \"Short quote from the message that supports the budget and timeline.\"\n    }\n  }\n}",
+        "options": {
+          "systemPromptTemplate": "You extract facts from a sales inquiry for a small B2B service business that offers: workflow automation, AI chat assistants and CRM setup. Only use what the lead wrote. If something is not stated, return null. Never guess a budget or a timeline."
+        }
+      },
+      "id": "5fc18186-021c-482b-a681-f3c06f20eb20",
+      "name": "Extract Lead Details",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "89b81013-4c90-4af7-9da4-c1d355c666bc",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rubric score 0-100. The AI only extracted the facts; the score is plain code you can audit.\nconst RUBRIC = {\n  \"weights\": {\n    \"budget\": 30,\n    \"timeline\": 25,\n    \"decision_maker\": 20,\n    \"fit\": 25\n  },\n  \"budget_points\": {\n    \"min_usd_full\": 5000,\n    \"min_usd_half\": 1500\n  },\n  \"timeline_points\": {\n    \"now\": 25,\n    \"this_quarter\": 15,\n    \"later\": 5,\n    \"unknown\": 0\n  },\n  \"fit_points\": {\n    \"strong\": 25,\n    \"partial\": 12,\n    \"none\": 0\n  },\n  \"tiers\": {\n    \"HOT\": 70,\n    \"WARM\": 40\n  }\n};\nreturn $input.all().map(({ json }) => {\n  const x = json.output ?? {};\n  const form = $('Lead Form').item.json;\n  const w = RUBRIC.weights, reasons = [];\n  let score = 0;\n  // budget\n  if (typeof x.budget_usd === 'number') {\n    if (x.budget_usd >= RUBRIC.budget_points.min_usd_full) { score += w.budget; reasons.push(`budget ${x.budget_usd}`); }\n    else if (x.budget_usd >= RUBRIC.budget_points.min_usd_half) { score += w.budget / 2; reasons.push(`smaller budget ${x.budget_usd}`); }\n    else reasons.push(`budget below ${RUBRIC.budget_points.min_usd_half}`);\n  } else reasons.push('no budget given');\n  // timeline\n  const t = x.timeline ?? 'unknown';\n  score += RUBRIC.timeline_points[t] ?? 0;\n  reasons.push(`timeline ${t}`);\n  // decision maker\n  if (x.decision_maker === true) { score += w.decision_maker; reasons.push('decision maker'); }\n  else if (x.decision_maker === null || x.decision_maker === undefined) { score += w.decision_maker / 4; reasons.push('decision maker unknown'); }\n  else reasons.push('not the decision maker');\n  // fit\n  score += RUBRIC.fit_points[x.fit ?? 'none'] ?? 0;\n  reasons.push(`fit ${x.fit ?? 'none'}`);\n  score = Math.round(score);\n  const tier = score >= RUBRIC.tiers.HOT ? 'HOT' : score >= RUBRIC.tiers.WARM ? 'WARM' : 'COLD';\n  return { json: {\n    email: String(form.email ?? '').trim().toLowerCase(), name: form.name, company: form.company,\n    message: form.message, budget_range: x.budget_range ?? '', timeline: t,\n    decision_maker: x.decision_maker ?? '', use_case: x.use_case ?? '', fit: x.fit ?? '',\n    evidence: x.evidence ?? '', score, tier, score_reason: reasons.join(', '), scored_at: $now.toISO(),\n  } };\n});"
+      },
+      "id": "317c5af2-30cb-40ab-a444-e6c283557dac",
+      "name": "Score Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "email"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "1a3c1037-ae3c-458a-b5d1-11032c998151",
+      "name": "Save Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        840,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "817f3c07-0624-4466-80e0-7f9252e4f1fd",
+                    "leftValue": "={{ $('Score Lead').item.json.tier }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "HOT"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "HOT"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "2c45570f-ca48-49a8-b662-004d33b17754",
+                    "leftValue": "={{ $('Score Lead').item.json.tier }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "WARM"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "WARM"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "COLD",
+          "ignoreCase": true
+        }
+      },
+      "id": "dc62db04-5090-491d-8e44-833b7198f08e",
+      "name": "Route by Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1080,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "=HOT lead ({{ $('Score Lead').item.json.score }}/100): {{ $('Score Lead').item.json.name }}, {{ $('Score Lead').item.json.company }} ({{ $('Score Lead').item.json.email }})\nWhy: {{ $('Score Lead').item.json.score_reason }}\nNeed: {{ $('Score Lead').item.json.use_case }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "4a47b727-aa89-4100-9f66-9074c94d99cc",
+      "name": "Alert Sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1340,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Score Lead').item.json.email }}",
+        "subject": "Thanks for your message",
+        "emailType": "text",
+        "message": "=Hi {{ $('Score Lead').item.json.name }},\n\nThanks for telling us about your project. If you want to talk it through, pick a time here: YOUR_BOOKING_LINK\n\nWe will also reply by email within one business day.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "71f5d575-be86-4d4b-b789-6eec788e49dd",
+      "name": "Send Booking Link",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        20
+      ],
+      "webhookId": "feaa486a-a952-4afc-8a7b-915dcbd12937"
+    },
+    {
+      "parameters": {},
+      "id": "782f9850-bb6a-4687-b23f-d44af076a337",
+      "name": "Saved Only",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Lead Form": {
+      "main": [
+        [
+          {
+            "node": "Extract Lead Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Lead Details",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Lead Details": {
+      "main": [
+        [
+          {
+            "node": "Score Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Lead": {
+      "main": [
+        [
+          {
+            "node": "Save Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Lead": {
+      "main": [
+        [
+          {
+            "node": "Route by Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Tier": {
+      "main": [
+        [
+          {
+            "node": "Alert Sales",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Booking Link",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Saved Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

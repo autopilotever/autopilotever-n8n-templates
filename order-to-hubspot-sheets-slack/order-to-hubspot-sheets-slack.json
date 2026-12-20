@@ -1,0 +1,320 @@
+{
+  "name": "Order to HubSpot, Google Sheets and Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Order to HubSpot, Google Sheets and Slack\n\nThe n8n side of n8n vs Workato: one order with several line items is ONE n8n execution, however many steps and loop rounds it has.\n\n**Setup (about 15 minutes)**\n1. **New Order**: POST `order_id`, `email`, `first_name`, `last_name`, `company`, `total` and `items` (array of `sku`, `name`, `qty`, `price`).\n2. **Create or Update Contact**: HubSpot credential (Service Key / app token, or OAuth2). Matches on email.\n3. **Log Line Items**: Google Sheets, one row per item (columns from **One Row per Item**).\n4. **Post Summary**: Slack channel (default `#orders`).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 580,
+        "width": 600,
+        "color": 7
+      },
+      "id": "a86098d7-2c9f-48fa-a044-28b32a246f8b",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-order",
+        "options": {}
+      },
+      "id": "6903ace0-4a2a-4b82-9c3c-f4860a0d2122",
+      "name": "New Order",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "0173e8ea-ac1e-497b-9163-122f24a82a83"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f54f28b1-c6c6-4230-ba33-161fb7f824a8",
+              "leftValue": "={{ $json.body.email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "950a638e-03cc-46d7-a83c-26ec4d979c96",
+              "leftValue": "={{ ($json.body.items || []).length }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c882a43b-46ba-45f6-9e00-c37f0b0e862e",
+      "name": "Valid Order?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "contact",
+        "operation": "upsert",
+        "email": "={{ $('New Order').item.json.body.email }}",
+        "additionalFields": {
+          "firstName": "={{ $('New Order').item.json.body.first_name }}",
+          "lastName": "={{ $('New Order').item.json.body.last_name }}",
+          "companyName": "={{ $('New Order').item.json.body.company }}"
+        },
+        "options": {}
+      },
+      "id": "cd771dbd-71da-4b85-a94b-8530b352018b",
+      "name": "Create or Update Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4f24aee8-2e50-4e41-b9f2-992ca3a2d6d1",
+              "name": "items",
+              "value": "={{ $('New Order').item.json.body.items.map(i => ({ order_id: $('New Order').item.json.body.order_id, ...i })) }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "77c5a92b-090a-426e-82b0-d5483d4bec3b",
+      "name": "Line Items",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        700,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "options": {}
+      },
+      "id": "8f2b9358-203e-40df-a5a6-2dba7a0d4724",
+      "name": "One Row per Item",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "4bd82b68-0058-4beb-ad8f-48f420d7be3a",
+      "name": "Log Line Items",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1140,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "sku"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4a4a4744-c722-4495-a698-ba7000c4e086",
+      "name": "Count Items",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#orders",
+          "mode": "name"
+        },
+        "text": "=New order {{ $('New Order').item.json.body.order_id }} from {{ $('New Order').item.json.body.company || $('New Order').item.json.body.email }}: {{ $json.sku.length }} line items, total {{ $('New Order').item.json.body.total }}.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "be30f8a1-4ba8-49e3-83ee-4da3d3654e45",
+      "name": "Post Summary",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1580,
+        -100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e530a2ab-049f-45a1-a54a-a785b801ebf7",
+      "name": "Ignore",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        460,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "New Order": {
+      "main": [
+        [
+          {
+            "node": "Valid Order?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Order?": {
+      "main": [
+        [
+          {
+            "node": "Create or Update Contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or Update Contact": {
+      "main": [
+        [
+          {
+            "node": "Line Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Line Items": {
+      "main": [
+        [
+          {
+            "node": "One Row per Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Row per Item": {
+      "main": [
+        [
+          {
+            "node": "Log Line Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Line Items": {
+      "main": [
+        [
+          {
+            "node": "Count Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Items": {
+      "main": [
+        [
+          {
+            "node": "Post Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

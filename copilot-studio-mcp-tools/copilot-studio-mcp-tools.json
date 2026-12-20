@@ -1,0 +1,160 @@
+{
+  "name": "n8n tools for a Copilot Studio agent (MCP server)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## n8n tools for a Copilot Studio agent (MCP server)\n\nThis workflow is an MCP server. A Copilot Studio agent (or any MCP client) can call its three tools.\n\n**Setup (about 20 minutes)**\n1. **Copilot Tools (MCP Server Trigger)**: Authentication is Bearer Auth. Create a Bearer Auth credential with a long random token. Keep the Instructions short and true.\n2. **Look up order**: connect Microsoft Excel (OneDrive), pick the Workbook, Worksheet and Table. The table needs an `Order ID` column (rename it in Lookup Column if yours differs).\n3. **Draft customer email**: connect Microsoft Outlook. It only creates a draft, a person sends it.\n4. **Create follow-up task**: connect Microsoft To Do and pick the List.\n5. Publish the workflow, open the trigger and copy the **Production URL**.\n6. In Copilot Studio: turn on generative orchestration for the agent, add a tool from an MCP server, paste the URL and the bearer token.\n\nEach tool call is one n8n execution. Copilot Studio bills its own Copilot Credits for the agent.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 700,
+        "width": 600,
+        "color": 7
+      },
+      "id": "511946bc-d70c-47fd-922c-02d526ffd27d",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -640
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "bearerAuth",
+        "path": "copilot-tools",
+        "instructions": "Tools for order questions of a small business: look up an order by its ID, draft a customer email for a person to review, create a follow-up task."
+      },
+      "id": "3664b655-9548-4c37-b37d-ef49f007fc6c",
+      "name": "Copilot Tools",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        0
+      ],
+      "webhookId": "6a7d87ea-9a40-4afb-b840-ccce52879c83"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Finds one order row by its order ID. Returns status, items, total and ship date.",
+        "resource": "table",
+        "operation": "lookup",
+        "workbook": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "worksheet": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "table": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "lookupColumn": "Order ID",
+        "lookupValue": "={{ $fromAI('order_id', 'The order ID the customer gave, e.g. 10452', 'string') }}",
+        "options": {}
+      },
+      "id": "3bd80522-4ff8-4901-82ea-b6aeee7410b5",
+      "name": "Look up order",
+      "type": "n8n-nodes-base.microsoftExcelTool",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Creates an Outlook DRAFT to a customer. Nothing is sent; a person reviews it.",
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $fromAI('subject', 'Short email subject', 'string') }}",
+        "bodyContent": "={{ $fromAI('body', 'Plain text email body, friendly, under 150 words', 'string') }}",
+        "additionalFields": {
+          "toRecipients": "={{ $fromAI('to', 'Customer email address', 'string') }}"
+        }
+      },
+      "id": "ef6c570d-0ebd-485e-8abe-6cf1f572d825",
+      "name": "Draft customer email",
+      "type": "n8n-nodes-base.microsoftOutlookTool",
+      "typeVersion": 2,
+      "position": [
+        240,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Creates a task in Microsoft To Do for the team, e.g. check a late shipment.",
+        "resource": "task",
+        "operation": "create",
+        "taskListId": "",
+        "title": "={{ $fromAI('title', 'Short task title with the order ID', 'string') }}",
+        "additionalFields": {
+          "content": "={{ $fromAI('details', 'What needs to be done and why', 'string') }}"
+        }
+      },
+      "id": "fca3430d-6b1f-4c2d-9913-25197de81674",
+      "name": "Create follow-up task",
+      "type": "n8n-nodes-base.microsoftToDoTool",
+      "typeVersion": 1,
+      "position": [
+        480,
+        260
+      ]
+    }
+  ],
+  "connections": {
+    "Look up order": {
+      "ai_tool": [
+        [
+          {
+            "node": "Copilot Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft customer email": {
+      "ai_tool": [
+        [
+          {
+            "node": "Copilot Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create follow-up task": {
+      "ai_tool": [
+        [
+          {
+            "node": "Copilot Tools",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

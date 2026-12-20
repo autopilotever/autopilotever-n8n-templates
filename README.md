@@ -1,6 +1,6 @@
 # AutopilotEver n8n Templates
 
-176 importable n8n workflow templates from the tutorials on [AutopilotEver](https://autopilotever.com), covering AI automation for small businesses and agencies.
+199 importable n8n workflow templates from the tutorials on [AutopilotEver](https://autopilotever.com), covering AI automation for small businesses and agencies.
 
 Each folder has the workflow JSON and a short README with a link to its setup guide. No credentials are included. Review and test every workflow with sample data before using it with real customers.
 
@@ -469,6 +469,71 @@ Each folder has the workflow JSON and a short README with a link to its setup gu
 - [Request form to Jira issue with a Slack alert](jira-request-to-issue/)
 - [Jira high priority issue alerts to Slack](jira-issue-alerts-to-slack/)
 - [Daily overdue Jira issues digest in Slack](jira-overdue-digest/)
+
+### [n8n vs Workato: Tasks, Real Costs and Which One Fits a Small Team](https://autopilotever.com/n8n-vs-workato/)
+
+- [Order to HubSpot, Google Sheets and Slack](order-to-hubspot-sheets-slack/)
+
+### [AI Lead Qualification: Let the AI Read, Let Your Rubric Decide](https://autopilotever.com/ai-lead-qualification/)
+
+- [AI lead qualification: form, extract, score, route](ai-lead-qualification-form/)
+
+### [LangGraph vs n8n: One Approval Agent Built in Both, Plus Real Costs](https://autopilotever.com/langgraph-vs-n8n/)
+
+- [Refund agent with human review (Slack approval)](n8n-refund-agent-human-review/)
+
+### [n8n Instagram Node: Post Images and Catch Comments (2026 Guide)](https://autopilotever.com/n8n-instagram-node/)
+
+- [New Instagram comment alert in Slack](instagram-comment-alert/)
+- [Publish an image to Instagram (Graph API, container flow)](instagram-publish-image/)
+
+### [AI for HVAC Companies: Fill the Slow Months, Sort the Heat Wave](https://autopilotever.com/ai-for-hvac-companies/)
+
+- [HVAC peak-season service triage](hvac-peak-season-triage/)
+- [HVAC plan renewals and tune-up reminders](hvac-renewal-tuneup-reminders/)
+
+### [Microsoft Copilot Studio vs n8n: Credits, Costs and Using Both](https://autopilotever.com/microsoft-copilot-studio-vs-n8n/)
+
+- [n8n tools for a Copilot Studio agent (MCP server)](copilot-studio-mcp-tools/)
+
+### [n8n Aggregate Node: Turn Many Items Into One (With Real Output)](https://autopilotever.com/n8n-aggregate-node/)
+
+- [Daily order digest with the Aggregate node](aggregate-daily-order-digest/)
+- [Aggregate node lab: Aggregate vs Summarize vs Split Out](aggregate-node-lab/)
+
+### [n8n Perplexity Node: Live Web Research With Sources (2026 Setup)](https://autopilotever.com/n8n-perplexity-node/)
+
+- [Chat agent with Perplexity web search tool](perplexity-agent-research-tool/)
+- [Research brief with sources (Perplexity)](perplexity-research-brief/)
+
+### [n8n YouTube Automation: AI Titles, Slack Approval and Scheduled Uploads](https://autopilotever.com/n8n-youtube-automation/)
+
+- [Refresh YouTube descriptions without wiping tags](youtube-refresh-metadata/)
+- [Drive to YouTube with AI metadata and approval](youtube-drive-upload-ai-metadata/)
+
+### [AI for Plumbers: Buy the Phone Answering, Build the Follow-Up](https://autopilotever.com/ai-for-plumbers/)
+
+- [Plumbing review requests and AI reply drafts](plumbing-review-requests/)
+- [Plumbing lead triage (emergency vs routine)](plumbing-lead-triage/)
+
+### [Lindy vs n8n: An AI Assistant or a Workflow You Own](https://autopilotever.com/lindy-vs-n8n/)
+
+- [AI email triage with Slack approval](lindy-vs-n8n-email-triage-approval/)
+
+### [AI Appointment Setter: Build a Chat and SMS Booking Agent in n8n](https://autopilotever.com/ai-appointment-setter/)
+
+- [AI appointment setter (website chat)](ai-appointment-setter-chat/)
+- [AI appointment setter (SMS)](ai-appointment-setter-sms/)
+
+### [Windmill vs n8n: Scripts or a Canvas for Your Small Business Workflows](https://autopilotever.com/windmill-vs-n8n/)
+
+- [Lead webhook: clean in code, post to Slack](windmill-vs-n8n-lead-webhook/)
+
+### [n8n Microsoft Teams Integration: Alerts, Approvals and a Trigger That Stays Alive](https://autopilotever.com/n8n-microsoft-teams-integration/)
+
+- [Approval in a Microsoft Teams chat](teams-chat-approval/)
+- [Alert to a Microsoft Teams channel](teams-channel-alert/)
+- [Reply to Teams channel messages with a keyword](teams-channel-keyword-reply/)
 
 ## License
 

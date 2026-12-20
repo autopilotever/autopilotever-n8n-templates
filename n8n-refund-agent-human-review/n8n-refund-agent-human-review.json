@@ -1,0 +1,249 @@
+{
+  "name": "Refund agent with human review (Slack approval)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Refund agent with human review (n8n side of LangGraph vs n8n)\n\nA chat agent looks up orders on its own. Refunds only run after a person approves them in Slack.\n\n**Setup (about 20 minutes)**\n1. **OpenAI Chat Model**: connect OpenAI (any tool-calling chat model works).\n2. **Look Up Order**: connect Google Sheets, pick a sheet with `Order ID`, `Customer`, `Total`, `Status`.\n3. **Slack Approval** (Human review): connect Slack, set the channel (default `#refunds`). The message shows the tool and the values the AI filled in. No answer in 4 hours = no refund.\n4. **Issue Refund** (HTTP Request tool): replace the example URL with your store or payment API and add its credential (Header Auth or the predefined one). It only runs after Approve.\n5. Open the chat and ask for a refund on an order.\n\n**Limits**: Simple Memory lives in the n8n process (a restart clears the chat history). In n8n 2.44.6 Human review cannot sit inside a sub-agent (AI Agent used as a tool): keep it on the top-level agent like here.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 600,
+        "color": 7
+      },
+      "id": "b013c825-0e6c-42a8-af90-3374f76919c9",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "89b436c4-032b-4cb2-90fb-54b9d1255ca7",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "83638480-d29a-42fe-ab49-19453c911daf"
+    },
+    {
+      "parameters": {
+        "promptType": "auto",
+        "options": {
+          "systemMessage": "You help customers of a small online store with refunds.\n1. Always use Look Up Order first and check the Status and Total.\n2. Only orders with Status delivered can be refunded, and never more than the Total.\n3. To refund, call Issue Refund. A person approves every refund first; tell the customer it is waiting for approval. If it is denied, say a team member will contact them.\n4. Never promise a refund before it is approved. Keep answers short.",
+          "maxIterations": 6
+        }
+      },
+      "id": "3c704586-5ab2-41b5-9817-73279d442708",
+      "name": "Refund Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "a72d0794-3e8c-4a41-84d0-091054f44e67",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        60,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "id": "c8355301-e8be-4edc-a1c9-00413f6a8370",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        220,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Find an order by Order ID. Returns Customer, Total and Status.",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Order ID",
+              "lookupValue": "={{ $fromAI('orderId', 'The Order ID the customer gave', 'string') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e4586b96-5f22-489d-a28d-dfc5eae8add1",
+      "name": "Look Up Order",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        380,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#refunds",
+          "mode": "name"
+        },
+        "message": "=The support agent wants to run {{ $tool.name }} with:\n\n{{ $tool.parameters }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 4,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "id": "87b56886-ecd9-4ff9-bb11-6346686ca225",
+      "name": "Slack Approval",
+      "type": "n8n-nodes-base.slackHitlTool",
+      "typeVersion": 2.7,
+      "position": [
+        580,
+        260
+      ],
+      "webhookId": "f0e5538d-3eab-4ef9-99c0-43ecc6f2fd9a"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Refund an order. Needs the Order ID, the amount and a short reason.",
+        "method": "POST",
+        "url": "https://api.example-store.com/v1/refunds",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"order_id\": \"{{ $fromAI('orderId', 'Order ID to refund', 'string') }}\",\n  \"amount\": {{ $fromAI('amount', 'Refund amount, not more than the order total', 'number') }},\n  \"reason\": \"{{ $fromAI('reason', 'Short reason the customer gave', 'string') }}\"\n}",
+        "options": {}
+      },
+      "id": "bc129d38-2e6f-4329-88dc-ce134f23053a",
+      "name": "Issue Refund",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        580,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Refund Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Refund Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Refund Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look Up Order": {
+      "ai_tool": [
+        [
+          {
+            "node": "Refund Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Approval": {
+      "ai_tool": [
+        [
+          {
+            "node": "Refund Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Issue Refund": {
+      "ai_tool": [
+        [
+          {
+            "node": "Slack Approval",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

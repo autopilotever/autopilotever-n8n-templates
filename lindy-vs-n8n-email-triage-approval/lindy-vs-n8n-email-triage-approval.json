@@ -1,0 +1,342 @@
+{
+  "name": "AI email triage with Slack approval",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI email triage with human approval\n\nEach new email is sorted and a reply is drafted by AI. A person approves in Slack before anything is sent.\n\n**Setup (about 15 minutes)**\n1. **New Email**: connect Gmail. It checks every minute for unread mail (Simplify on). Use Filters > Search to narrow it, e.g. a `to:` filter with your support address.\n2. **OpenAI Chat Model**: connect your OpenAI key (billed by OpenAI per token).\n3. **Triage Email** (Basic LLM Chain) returns `category`, `needs_reply` and `draft` (Structured Output Parser). Edit the system message: your business, tone, what never to promise.\n4. **Ask for Approval**: connect Slack, set your channel. Approve sends the reply, Decline or no answer in 24 hours leaves a Gmail draft in the thread instead.\n5. Emails with `needs_reply` false stop at **Reply Needed?**.\n\nNote: Slack approval buttons open your n8n instance, so n8n must be reachable from the browser of the approver.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 700,
+        "width": 600,
+        "color": 7
+      },
+      "id": "d8c1b210-77d5-40e8-af9b-cc1e15fbda9f",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -620
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {}
+      },
+      "id": "7dbc97bf-52f9-48a6-9a13-78567ef624db",
+      "name": "New Email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=From: {{ $json.From }}\nSubject: {{ $json.Subject }}\n\n{{ $json.snippet }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You triage emails for a small business. Read the email and return:\n- category: one of sales, support, billing, spam, other\n- needs_reply: true if a person wrote it and expects an answer\n- draft: a short, friendly reply (under 120 words) that only uses facts in the email. Never promise refunds, discounts or dates. Sign as \"The team\"."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "d1f2ee41-052d-40ce-afff-0c512d3087d0",
+      "name": "Triage Email",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "e3a8a673-4aa6-4880-8373-7f51b9bad3fa",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        200,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "autoFix": false,
+        "jsonSchemaExample": "{\n  \"category\": \"support\",\n  \"needs_reply\": true,\n  \"draft\": \"Hi, thanks for your message...\"\n}"
+      },
+      "id": "364f91b8-430c-4791-88c6-24c2574de105",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        420,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "01ffff8b-d846-45a2-9b3a-7e797efeaded",
+              "leftValue": "={{ $json.output.needs_reply }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9900bc7d-4ed3-4e1a-8abf-78ca936f8c12",
+      "name": "Reply Needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#inbox-approvals",
+          "mode": "name"
+        },
+        "message": "=*{{ $('New Email').item.json.Subject }}* from {{ $('New Email').item.json.From }}\nCategory: {{ $json.output.category }}\n\nProposed reply:\n{{ $json.output.draft }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Send reply",
+            "disapproveLabel": "Keep as draft"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "a2f955ab-b9a8-4fb4-a3f9-ce47695567d4",
+      "name": "Ask for Approval",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        940,
+        -100
+      ],
+      "webhookId": "4827fd6d-270c-4cd9-a178-80c650bf5dc1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "68fa682d-cf56-46f0-be9e-1f7e428809bf",
+              "leftValue": "={{ $json.data?.approved === true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4e1e77ac-46bc-44cd-a2d4-1f90ef0aaa0b",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1180,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $('New Email').item.json.id }}",
+        "emailType": "text",
+        "message": "={{ $('Triage Email').item.json.output.draft }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "be1c4df0-26a0-44d0-844b-6fb4c175368c",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        -220
+      ],
+      "webhookId": "6454299a-cc14-42b0-9937-d27efd34ae04"
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=Re: {{ $('New Email').item.json.Subject }}",
+        "emailType": "text",
+        "message": "={{ $('Triage Email').item.json.output.draft }}",
+        "options": {
+          "threadId": "={{ $('New Email').item.json.threadId }}",
+          "sendTo": "={{ $('New Email').item.json.From }}"
+        }
+      },
+      "id": "eb214184-8f34-499d-ab86-242f88cd8648",
+      "name": "Save as Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        20
+      ]
+    }
+  ],
+  "connections": {
+    "New Email": {
+      "main": [
+        [
+          {
+            "node": "Triage Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Triage Email",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Triage Email",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage Email": {
+      "main": [
+        [
+          {
+            "node": "Reply Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Needed?": {
+      "main": [
+        [
+          {
+            "node": "Ask for Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask for Approval": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save as Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

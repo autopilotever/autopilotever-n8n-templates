@@ -1,0 +1,339 @@
+{
+  "name": "Plumbing review requests and AI reply drafts",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Review requests to every customer + AI reply drafts\n\n**Top: ask for a review after each job**\n1. **Job Completed** is a POST webhook. Send `name`, `phone` and `job` when a job is closed (from your field service app or a form).\n2. **Wait 2 Hours**, then **Send Review Request** (Twilio) with your Google review link: replace `YOUR_REVIEW_LINK`. It goes to EVERY customer: Google does not allow asking only happy customers.\n\n**Bottom: draft replies to new Google reviews**\n3. **New Google Review** (Google Business Profile Trigger): needs Business Profile API access, which Google approves per Cloud project (profile verified and active 60+ days).\n4. **Draft Reply** (AI) writes a short reply. **Save Draft for Owner** logs it in Google Sheets.\n5. **Post Reply** is disabled. Turn it on only after you trust the drafts, or reply by hand.\n\nSMS: get consent, add \"Reply STOP to opt out\", US numbers need A2P 10DLC registration.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 700,
+        "width": 600,
+        "color": 7
+      },
+      "id": "cb2f42fb-7dd2-4226-bfd1-7b57325fd024",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "job-completed",
+        "options": {}
+      },
+      "id": "34c79a09-d31d-4fd6-be26-22a22db10ca0",
+      "name": "Job Completed",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "808e86ea-958c-49de-9781-86d2bfafb66a"
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "hours"
+      },
+      "id": "62d24b57-f230-4f49-ad55-ec3441e3ca37",
+      "name": "Wait 2 Hours",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "webhookId": "6b58fdc4-ab52-4ff0-b6cb-0d27ad7e7dff"
+    },
+    {
+      "parameters": {
+        "from": "+15550000000",
+        "to": "={{ $('Job Completed').item.json.body.phone }}",
+        "message": "=Hi {{ $('Job Completed').item.json.body.name }}, thanks for choosing us today. Would you share how it went? YOUR_REVIEW_LINK Reply STOP to opt out.",
+        "options": {}
+      },
+      "id": "623ad79f-f746-4278-b2e2-aa40859091de",
+      "name": "Send Review Request",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyHour"
+            }
+          ]
+        },
+        "event": "reviewAdded",
+        "account": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "location": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        }
+      },
+      "id": "72eb6efb-2f79-442a-b1af-7a8276fa77ad",
+      "name": "New Google Review",
+      "type": "n8n-nodes-base.googleBusinessProfileTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Reviewer: {{ $json.reviewer.displayName }}\nStars: {{ $json.starRating }}\nReview: {{ $json.comment || \"(no text)\" }}",
+        "hasOutputParser": false,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You draft replies to Google reviews for a local plumbing company. Thank the reviewer by first name. For 4-5 stars: warm, 2 sentences, mention the job if the review does. For 1-3 stars: apologize once, no excuses, invite them to call the office, never discuss details or admit fault. Never offer discounts or anything for a review. Return only the reply text."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "1dafed5c-fe1c-4d2b-a201-adcff0ad1d98",
+      "name": "Draft Reply",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        240,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "c29b882c-a9c6-4a95-a5a0-0c703ca5b805",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        200,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0eaec30-2ea0-472b-90a1-062b95e516b6",
+              "name": "review_id",
+              "value": "={{ $('New Google Review').item.json.reviewId }}",
+              "type": "string"
+            },
+            {
+              "id": "e40c75be-daac-48cf-a265-b9b548ba3db2",
+              "name": "stars",
+              "value": "={{ $('New Google Review').item.json.starRating }}",
+              "type": "string"
+            },
+            {
+              "id": "3773aa0f-97b1-4ad4-8cda-98944b14e3f0",
+              "name": "review",
+              "value": "={{ $('New Google Review').item.json.comment }}",
+              "type": "string"
+            },
+            {
+              "id": "31b5a724-d193-4374-a4bb-525a9909b31d",
+              "name": "draft_reply",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7e156ac8-1724-4300-8e83-8e04c9828000",
+      "name": "Reply Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        580,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "e65f4982-d37f-40bc-8047-9a5f4dcbbe0b",
+      "name": "Save Draft for Owner",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        820,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "review",
+        "operation": "reply",
+        "account": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "location": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "review": {
+          "__rl": true,
+          "value": "={{ $('Reply Row').item.json.review_id }}",
+          "mode": "id"
+        },
+        "reply": "={{ $('Reply Row').item.json.draft_reply }}"
+      },
+      "id": "5c83b292-dbad-4fb0-945e-e1f77e474b5e",
+      "name": "Post Reply",
+      "type": "n8n-nodes-base.googleBusinessProfile",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        320
+      ],
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "Job Completed": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 Hours",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 Hours": {
+      "main": [
+        [
+          {
+            "node": "Send Review Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Google Review": {
+      "main": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Reply": {
+      "main": [
+        [
+          {
+            "node": "Reply Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Row": {
+      "main": [
+        [
+          {
+            "node": "Save Draft for Owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Draft for Owner": {
+      "main": [
+        [
+          {
+            "node": "Post Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

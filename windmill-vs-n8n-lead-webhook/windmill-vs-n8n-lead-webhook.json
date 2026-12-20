@@ -1,0 +1,201 @@
+{
+  "name": "Lead webhook: clean in code, post to Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lead webhook: clean in code, post to Slack, answer the caller\n\nThe same small job the article also shows as one Windmill script.\n\n**Setup (about 5 minutes)**\n1. **New Lead** is a POST webhook. Send JSON with `name`, `email`, `company`, `message`. Add Header Auth (Authentication) before you go live.\n2. **Clean Lead** (Code, JavaScript) trims the fields, lowercases the email and lists what is missing in `errors`.\n3. **Valid Lead?** checks that `errors` is empty.\n4. **Post to Slack**: connect your Slack credential and change `#leads` to your channel.\n5. **Reply OK** answers 200 with `{ ok: true }`; **Reply Error** answers 400 with the error list.\n\nResponse mode of the webhook is \"Using Respond to Webhook Node\", so the caller always gets one of the two answers.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 640,
+        "width": 560,
+        "color": 7
+      },
+      "id": "97a5e6dc-b457-48d0-855b-4bbecbec0aea",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f59c874d-70f7-4be1-ab2a-2d5567b8185c",
+      "name": "New Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "64099aad-53b4-4ec0-8198-c6d41439a491"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Clean one lead and list what is wrong with it.\nreturn $input.all().map(({ json }) => {\n  const b = json.body ?? {};\n  const lead = {\n    name: String(b.name ?? '').trim(),\n    email: String(b.email ?? '').trim().toLowerCase(),\n    company: String(b.company ?? '').trim(),\n    message: String(b.message ?? '').trim().slice(0, 1000),\n  };\n  const errors = [];\n  if (!lead.name) errors.push('name is missing');\n  if (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(lead.email)) errors.push('email is not valid');\n  return { json: { ...lead, errors } };\n});"
+      },
+      "id": "c23cd04e-8e30-4987-8016-f8e74a7bdf36",
+      "name": "Clean Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "d71f8108-9cbd-425a-81f8-dfa4ec7de03b",
+              "leftValue": "={{ $json.errors }}",
+              "operator": {
+                "type": "array",
+                "operation": "empty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7c9c0f1e-f25e-4384-87e0-0574020f7972",
+      "name": "Valid Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#leads",
+          "mode": "name"
+        },
+        "text": "=New lead: {{ $json.name }} ({{ $json.email }})\nCompany: {{ $json.company || \"n/a\" }}\n{{ $json.message }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "3522a58e-7d87-474a-8829-56145304b643",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        740,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true } }}",
+        "options": {}
+      },
+      "id": "0880ab53-b2bd-4d8d-8f43-57a4cd888b45",
+      "name": "Reply OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        980,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"errors\": $('Clean Lead').item.json.errors } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "3205e457-b093-4c60-b7bd-5af7d2e82a71",
+      "name": "Reply Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        740,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "New Lead": {
+      "main": [
+        [
+          {
+            "node": "Clean Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Lead": {
+      "main": [
+        [
+          {
+            "node": "Valid Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Lead?": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Slack": {
+      "main": [
+        [
+          {
+            "node": "Reply OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

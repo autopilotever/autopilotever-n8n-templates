@@ -1,0 +1,340 @@
+{
+  "name": "Publish an image to Instagram (Graph API, container flow)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Publish an image to Instagram (Facebook Graph API node)\n\nn8n has no Instagram node. This template uses the Facebook Graph API node and Meta's two-step flow: create a media container, wait until it is FINISHED, then publish it.\n\n**Setup (about 30 minutes)**\n1. Instagram professional account (business or creator) linked to a Facebook Page, and a Meta app.\n2. Create a **Facebook Graph API (OAuth2)** credential. Turn on **Custom Scopes** and enable: `instagram_basic instagram_content_publish pages_show_list pages_read_engagement`. The default scopes have no Instagram permission.\n3. **Post Details**: your Instagram user ID (not the Page ID), a public **JPEG** URL and the caption. Replace the Manual Trigger with a Schedule Trigger or a sheet when it works.\n4. **Check Status** polls once a minute, up to 5 times (Meta: no more than 5 minutes). EXPIRED or ERROR stops the run with an error.\n\nMeta limits API-published posts per 24 hours (check `content_publishing_limit`).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 660,
+        "width": 600,
+        "color": 7
+      },
+      "id": "b8dac141-091c-4ddd-93a7-d4a9af2a7520",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -640
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "d77652b7-6714-4096-962b-ae8d07a8d6c8",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b906c2bb-fbde-44b9-a08a-4649df32d72b",
+              "name": "ig_user_id",
+              "value": "YOUR_INSTAGRAM_USER_ID",
+              "type": "string"
+            },
+            {
+              "id": "a736eba0-42ee-489e-91e1-e638ea4fa508",
+              "name": "image_url",
+              "value": "https://example.com/images/post.jpg",
+              "type": "string"
+            },
+            {
+              "id": "f6d1d8aa-428a-41ae-981f-bcc81380eb86",
+              "name": "caption",
+              "value": "New on the blog: 5 automations every small shop should try. #automation",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7659fe48-fefd-4c3d-8c8b-a18f5a52a064",
+      "name": "Post Details",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authType": "oAuth2",
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "={{ $('Post Details').first().json.ig_user_id }}",
+        "edge": "media",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "image_url",
+                "value": "={{ $('Post Details').first().json.image_url }}"
+              },
+              {
+                "name": "caption",
+                "value": "={{ $('Post Details').first().json.caption }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "5fd67f24-f001-408c-a18b-64b132f306a1",
+      "name": "Create Media Container",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "minutes"
+      },
+      "id": "b4266c8f-1db9-4e57-bd7e-7100ddd13f5c",
+      "name": "Wait 1 Minute",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "webhookId": "435921ca-ddff-426d-9812-290b6bbe0007"
+    },
+    {
+      "parameters": {
+        "authType": "oAuth2",
+        "httpRequestMethod": "GET",
+        "graphApiVersion": "v25.0",
+        "node": "={{ $('Create Media Container').first().json.id }}",
+        "edge": "",
+        "options": {
+          "fields": {
+            "field": [
+              {
+                "name": "status_code"
+              }
+            ]
+          }
+        }
+      },
+      "id": "d4e1ca8b-ce83-4b79-b347-1bf48b021e8c",
+      "name": "Check Status",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "6c1a378c-0200-4f86-8400-d0f804fb5b87",
+                    "leftValue": "={{ $json.status_code }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "FINISHED"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Finished"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "46f5edf7-cda9-422c-9532-ed97b92861aa",
+                    "leftValue": "={{ $json.status_code === 'IN_PROGRESS' && $runIndex < 4 }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Still Processing"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Failed",
+          "ignoreCase": true
+        }
+      },
+      "id": "2a0000bf-2cfc-407d-9a26-177970f9956b",
+      "name": "Container Ready?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authType": "oAuth2",
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "={{ $('Post Details').first().json.ig_user_id }}",
+        "edge": "media_publish",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "creation_id",
+                "value": "={{ $('Create Media Container').first().json.id }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "0cc7156f-7772-4747-99e5-3d2b25d13a9f",
+      "name": "Publish Post",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Instagram container not published. Last status: {{ $json.status_code }}"
+      },
+      "id": "6eb1cfcc-df30-4194-9330-abb9607c8615",
+      "name": "Stop: Not Published",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Post Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post Details": {
+      "main": [
+        [
+          {
+            "node": "Create Media Container",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Media Container": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 Minute",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 Minute": {
+      "main": [
+        [
+          {
+            "node": "Check Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Status": {
+      "main": [
+        [
+          {
+            "node": "Container Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Container Ready?": {
+      "main": [
+        [
+          {
+            "node": "Publish Post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 1 Minute",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: Not Published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

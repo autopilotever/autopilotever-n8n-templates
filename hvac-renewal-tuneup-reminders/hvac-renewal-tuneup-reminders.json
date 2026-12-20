@@ -1,0 +1,366 @@
+{
+  "name": "HVAC plan renewals and tune-up reminders",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## HVAC maintenance plan renewals + seasonal tune-up reminders\n\n**Setup (about 30 minutes)**\n1. **Every Morning** runs daily at 8:00 (workflow timezone America/New_York, change it in Settings).\n2. **Read Agreements**: connect Google Sheets. Columns: `customer_id`, `name`, `phone`, `email`, `channel` (sms or email), `plan_end`, `last_tune_up` (YYYY-MM-DD), `system` (AC, furnace, heat pump), `opted_out` (yes/no), `reminded_on`.\n3. **Find Due Customers**: plan renewals due in the next 30 days, and tune-ups due this season (spring = cooling, fall = heating) for customers without a tune-up this season. Nobody is reminded twice in 14 days. Change the numbers at the top of the code.\n4. **OpenAI Chat Model**: connect OpenAI. **Write Reminder** writes a short, friendly text.\n5. **Twilio SMS** (From = your Twilio number; US numbers need A2P 10DLC) and **Gmail**.\n6. **Mark Reminded** writes today's date into `reminded_on`.\n\nSMS: only to customers who agreed to texts; the message ends with \"Reply STOP to opt out\".\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 720,
+        "width": 600,
+        "color": 7
+      },
+      "id": "840c476f-c2e3-4bd8-ab85-8bf05f1d01fd",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -700
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "a5d7fd31-c157-4180-b447-fd3a2ba4ec17",
+      "name": "Every Morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "options": {}
+      },
+      "id": "3ce6e826-12e2-4229-ada9-b7bce0c034a0",
+      "name": "Read Agreements",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Who gets a reminder today? Plan renewals (30 days ahead) and seasonal tune-ups.\nconst RENEW_DAYS = 30;           // remind this many days before plan_end\nconst NO_REPEAT_DAYS = 14;       // nobody twice in this many days\nconst COOLING_MONTHS = [3, 4, 5];  // spring: AC tune-ups (Mar-May)\nconst HEATING_MONTHS = [9, 10, 11]; // fall: furnace tune-ups (Sep-Nov)\nconst today = new Date($now.toISODate() + 'T00:00:00Z');\nconst days = (a, b) => Math.round((a - b) / 86400000);\nconst d = (s) => (s ? new Date(String(s).slice(0, 10) + 'T00:00:00Z') : null);\nconst month = today.getUTCMonth() + 1;\nconst season = COOLING_MONTHS.includes(month) ? 'cooling' : HEATING_MONTHS.includes(month) ? 'heating' : null;\nconst seasonStart = season ? new Date(Date.UTC(today.getUTCFullYear(), (season === 'cooling' ? COOLING_MONTHS : HEATING_MONTHS)[0] - 1, 1)) : null;\nconst out = [];\nfor (const { json: r } of $input.all()) {\n  if (String(r.opted_out ?? '').toLowerCase() === 'yes') continue;\n  const last = d(r.reminded_on);\n  if (last && days(today, last) < NO_REPEAT_DAYS) continue;\n  const end = d(r.plan_end);\n  const left = end ? days(end, today) : null;\n  let reason = null;\n  if (left !== null && left >= 0 && left <= RENEW_DAYS) reason = `plan renewal, plan ends in ${left} days`;\n  else if (season) {\n    const tune = d(r.last_tune_up);\n    const sys = String(r.system ?? '').toLowerCase();\n    const fits = season === 'cooling' ? /ac|air|heat pump/.test(sys) : /furnace|heat|boiler/.test(sys);\n    if (fits && (!tune || tune < seasonStart)) reason = `${season === 'cooling' ? 'spring AC' : 'fall heating'} tune-up`;\n  }\n  if (reason) out.push({ json: { ...r, reason, channel: String(r.channel ?? 'sms').toLowerCase() } });\n}\nreturn out;"
+      },
+      "id": "fd74c3f3-5255-4c1d-a56b-308a0fb136e0",
+      "name": "Find Due Customers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer: {{ $json.name }}\nSystem: {{ $json.system }}\nReason: {{ $json.reason }}\nChannel: {{ $json.channel }}",
+        "hasOutputParser": false,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You write short reminders for a local HVAC company. Plain text, under 300 characters for SMS, friendly, first name only, one clear next step (reply or call to book). Mention the reason. No prices, no discounts, no promises about dates. For SMS end with \"Reply STOP to opt out\"."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "638698f5-cb78-496b-8b2d-15a88afc6651",
+      "name": "Write Reminder",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "388e6df8-8e76-4a06-a659-ac5b0cf57675",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        640,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "0febf688-ce37-4457-b7a9-a3552cc58eb0",
+                    "leftValue": "={{ $('Find Due Customers').item.json.channel }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "sms"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "SMS"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Email",
+          "ignoreCase": true
+        }
+      },
+      "id": "4683d903-45d7-4287-9b08-4853a5d7d89d",
+      "name": "SMS or Email?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+15550000000",
+        "to": "={{ $('Find Due Customers').item.json.phone }}",
+        "message": "={{ $json.text }}",
+        "options": {}
+      },
+      "id": "fba25a80-ce18-4f9d-93e6-0c8aa332266d",
+      "name": "Twilio SMS",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1240,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Find Due Customers').item.json.email }}",
+        "subject": "=Time for your {{ $('Find Due Customers').item.json.reason.split(',')[0] }}",
+        "emailType": "text",
+        "message": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a91900f7-1ea0-42e2-a3e5-95e951eac39f",
+      "name": "Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1240,
+        120
+      ],
+      "webhookId": "381ec809-429c-477c-8c0c-2df29411b4f7"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "customer_id": "={{ $('Find Due Customers').item.json.customer_id }}",
+            "reminded_on": "={{ $now.toISODate() }}"
+          },
+          "matchingColumns": [
+            "customer_id"
+          ],
+          "schema": [
+            {
+              "id": "customer_id",
+              "displayName": "customer_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reminded_on",
+              "displayName": "reminded_on",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d4834d3d-4f92-4b50-a270-da9cbc4df5a1",
+      "name": "Mark Reminded",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every Morning": {
+      "main": [
+        [
+          {
+            "node": "Read Agreements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Agreements": {
+      "main": [
+        [
+          {
+            "node": "Find Due Customers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Due Customers": {
+      "main": [
+        [
+          {
+            "node": "Write Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write Reminder",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Reminder": {
+      "main": [
+        [
+          {
+            "node": "SMS or Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SMS or Email?": {
+      "main": [
+        [
+          {
+            "node": "Twilio SMS",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twilio SMS": {
+      "main": [
+        [
+          {
+            "node": "Mark Reminded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail": {
+      "main": [
+        [
+          {
+            "node": "Mark Reminded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,233 @@
+{
+  "name": "Refresh YouTube descriptions without wiping tags",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Refresh descriptions of existing videos (without wiping tags)\n\nYouTube clears the description and tags you do not resend when a video is updated, and resets embeddable and public stats to off. This template reads the video first and sends the old values back.\n\n**Setup (about 15 minutes)**\n1. **Videos to Refresh**: put one video ID per item (the part after `v=` in the URL).\n2. **Get Video**: connect your YouTube OAuth2 credential (same as the upload template).\n3. **OpenAI Chat Model**: connect OpenAI. **Improve Description** rewrites only the description.\n4. **Keep Old Fields** copies title, category, tags, embeddable, public stats and license from the current video.\n5. **Update Video** sends title, category, the new description AND the old tags.\n\nQuota: each update costs 50 units of the shared 10,000 units per day (Google docs, Dec 2026).\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 660,
+        "width": 600,
+        "color": 7
+      },
+      "id": "542b047e-05e1-4583-b2d3-8ba9409406e6",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -640
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "6b99a12b-c271-44c0-8fdc-ee3b1e64bafe",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ec514c0b-b202-43fc-8fba-cb02610e07e7",
+              "name": "videoId",
+              "value": "PASTE_VIDEO_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0a2cf567-d24c-4eb2-9da4-48e28e7eb914",
+      "name": "Videos to Refresh",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "get",
+        "videoId": "={{ $json.videoId }}",
+        "part": [
+          "snippet",
+          "status"
+        ],
+        "options": {}
+      },
+      "id": "deafdea1-ef55-4972-be41-2b9565328596",
+      "name": "Get Video",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Title: {{ $json.snippet.title }}\nCurrent description:\n{{ $json.snippet.description }}",
+        "hasOutputParser": false,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "Rewrite this YouTube description for clarity: first two lines say what the viewer gets. Keep every link and fact, add nothing new, no < or > characters, under 1,500 characters. Return only the description."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "0a85c78c-649c-4716-a3bf-53b5080745d8",
+      "name": "Improve Description",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "1f62c574-ccac-47c0-8c48-807463ea7cb5",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        700,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rebuild the update from the CURRENT video so nothing is wiped.\nreturn $input.all().map(({ json }, i) => {\n  const v = $('Get Video').all()[i].json;\n  const s = v.snippet ?? {};\n  const st = v.status ?? {};\n  const description = String(json.text ?? '').replace(/[<>]/g, '').trim().slice(0, 5000);\n  return { json: {\n    videoId: v.id,\n    title: s.title,\n    categoryId: s.categoryId,\n    description: description || s.description || '',\n    tags: (s.tags ?? []).join(','),          // node splits on \",\" without trimming\n    embeddable: st.embeddable === true,\n    publicStatsViewable: st.publicStatsViewable === true,\n    license: st.license ?? 'youtube',\n  } };\n});"
+      },
+      "id": "c2281914-4e28-4cd7-9fa2-4cbd2c77a789",
+      "name": "Keep Old Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "update",
+        "videoId": "={{ $json.videoId }}",
+        "title": "={{ $json.title }}",
+        "regionCode": "",
+        "categoryId": "={{ $json.categoryId }}",
+        "updateFields": {
+          "description": "={{ $json.description }}",
+          "tags": "={{ $json.tags }}",
+          "embeddable": "={{ $json.embeddable }}",
+          "publicStatsViewable": "={{ $json.publicStatsViewable }}",
+          "license": "={{ $json.license }}"
+        }
+      },
+      "id": "f405c424-5907-47cb-b90d-04787b69c972",
+      "name": "Update Video",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Videos to Refresh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Videos to Refresh": {
+      "main": [
+        [
+          {
+            "node": "Get Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Video": {
+      "main": [
+        [
+          {
+            "node": "Improve Description",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Improve Description",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Improve Description": {
+      "main": [
+        [
+          {
+            "node": "Keep Old Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Old Fields": {
+      "main": [
+        [
+          {
+            "node": "Update Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

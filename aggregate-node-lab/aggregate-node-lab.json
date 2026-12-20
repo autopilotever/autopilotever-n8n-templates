@@ -1,0 +1,325 @@
+{
+  "name": "Aggregate node lab: Aggregate vs Summarize vs Split Out",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Aggregate node lab: which node do I need?\n\nClick Execute workflow and compare the outputs (5 sample items in, item 3 has no phone):\n- **All Item Data**: 1 item, `data` = list of objects (only customer + total kept).\n- **Phones (Keep Missing off)**: 1 item, 4 phones. The null is skipped, so the list no longer lines up with customers by position.\n- **Phones (Keep Missing on)**: 1 item, 5 entries with a null.\n- **Summarize by Customer**: 4 items, one per customer, totals appended (group by).\n- **All Items (Merge Lists)** then **Split Out**: 1 item with 7 items sold, back to 7 items (the reverse).\n- **Loop**: Aggregate inside the loop runs once per batch (3 items reach Done); Aggregate after Done gives 1.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 560,
+        "width": 580,
+        "color": 7
+      },
+      "id": "411ee9d1-4922-4436-af73-68395e129d9e",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -560
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "36fea08e-1c48-475a-bb20-aef5fb555bc3",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Five sample items. Item 3 has no phone (null) on purpose.\nreturn [\n  { customer: 'Rivera Plumbing', phone: '555-0101', total: 240.5, items: ['Valve kit', 'Labor'] },\n  { customer: 'Oak Street Cafe', phone: '555-0102', total: 89.0, items: ['Filter'] },\n  { customer: 'Lee Dental', phone: null, total: 410.0, items: ['Water heater', 'Labor'] },\n  { customer: 'Oak Street Cafe', phone: '555-0102', total: 120.0, items: ['Labor'] },\n  { customer: 'Bright Yoga', phone: '555-0105', total: 55.0, items: ['Hose'] },\n].map(json => ({ json }));"
+      },
+      "id": "05424bd2-985f-43a9-8177-3f9e0013f87d",
+      "name": "Sample Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "include": "specifiedFields",
+        "fieldsToInclude": "customer, total",
+        "options": {}
+      },
+      "id": "a4fd398c-1d4a-41ea-9c6c-d00aea88ec72",
+      "name": "All Item Data",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "phone",
+              "renameField": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "92b90a0b-cb43-4674-9562-91cae8f55110",
+      "name": "Phones (Keep Missing off)",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "phone",
+              "renameField": false
+            }
+          ]
+        },
+        "options": {
+          "keepMissing": true
+        }
+      },
+      "id": "05312457-b853-4578-b109-d914bdea48e2",
+      "name": "Phones (Keep Missing on)",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToSummarize": {
+          "values": [
+            {
+              "aggregation": "append",
+              "field": "total"
+            },
+            {
+              "aggregation": "sum",
+              "field": "total"
+            }
+          ]
+        },
+        "fieldsToSplitBy": "customer",
+        "options": {}
+      },
+      "id": "1263580b-f333-4f31-bdb8-841ce84434f6",
+      "name": "Summarize by Customer",
+      "type": "n8n-nodes-base.summarize",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "items",
+              "renameField": false
+            }
+          ]
+        },
+        "options": {
+          "mergeLists": true
+        }
+      },
+      "id": "2778d5a6-68cd-4843-880f-48cc866d3f6b",
+      "name": "All Items (Merge Lists)",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        520,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "include": "noOtherFields",
+        "options": {}
+      },
+      "id": "e5992f28-382c-44df-a882-bce85252099d",
+      "name": "Split Out",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        780,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 2,
+        "options": {}
+      },
+      "id": "16f21c0e-0c21-4d4d-ac9b-ab7c77adc56f",
+      "name": "Loop (2 per batch)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        520,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "customer",
+              "renameField": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "907aadef-305a-47ae-8f5c-c6b38b64b300",
+      "name": "Aggregate in Loop",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        800,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "customer",
+              "renameField": false
+            }
+          ]
+        },
+        "options": {
+          "mergeLists": true
+        }
+      },
+      "id": "d5bde955-cea8-42c6-98e7-378c45db637c",
+      "name": "Aggregate after Done",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        800,
+        500
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Sample Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Items": {
+      "main": [
+        [
+          {
+            "node": "All Item Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Phones (Keep Missing off)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Phones (Keep Missing on)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Summarize by Customer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "All Items (Merge Lists)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Loop (2 per batch)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All Items (Merge Lists)": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop (2 per batch)": {
+      "main": [
+        [
+          {
+            "node": "Aggregate after Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aggregate in Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate in Loop": {
+      "main": [
+        [
+          {
+            "node": "Loop (2 per batch)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

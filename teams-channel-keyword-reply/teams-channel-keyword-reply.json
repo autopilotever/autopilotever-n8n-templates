@@ -1,0 +1,187 @@
+{
+  "name": "Reply to Teams channel messages with a keyword",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Answer channel messages that contain a keyword\n\n**Setup (about 15 minutes)**\n1. **New Channel Message** (Teams Trigger): pick the same Team and Channel as in the two nodes after it. Your n8n must have a public HTTPS URL, Microsoft Graph refuses anything else.\n2. The trigger sends only the IDs of the new message, not the text. **Get Message** reads it (message ID = `$json.id`).\n3. **Contains Keyword?** looks for \"invoice\" (ignore case). Change it.\n4. **Reply in Thread** answers under the message. Include Link to Workflow is off.\n\n**Keep it alive:** Microsoft Graph ends the subscription after about 3 days. n8n 2.44.6 (used to check this template) does not renew it; the n8n docs say renewal exists from 2.45.1. On older versions unpublish and publish the workflow again before 3 days pass. Graph allows one subscription of this kind per account.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 700,
+        "width": 560,
+        "color": 7
+      },
+      "id": "d372deee-405c-4dfb-910c-f1ba03e453dc",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -640
+      ]
+    },
+    {
+      "parameters": {
+        "event": "newChannelMessage",
+        "watchAllTeams": false,
+        "watchAllChannels": false,
+        "teamId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        }
+      },
+      "id": "8293fe37-b806-4426-9099-f6d9117cc454",
+      "name": "New Channel Message",
+      "type": "n8n-nodes-base.microsoftTeamsTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b86283c6-52b8-4bad-bfe3-789d4a2357d0"
+    },
+    {
+      "parameters": {
+        "resource": "channelMessage",
+        "operation": "get",
+        "teamId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "messageId": "={{ $json.id }}"
+      },
+      "id": "11893f65-ba61-4450-92f2-c07b1cba6514",
+      "name": "Get Message",
+      "type": "n8n-nodes-base.microsoftTeams",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "8d16c364-29f3-47ad-a354-93a01cd0cf9e",
+              "leftValue": "={{ $json.body.content }}",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              },
+              "rightValue": "invoice"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "1324c947-e05c-4ca9-b747-b69c04e76782",
+      "name": "Contains Keyword?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "channelMessage",
+        "operation": "reply",
+        "teamId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "messageId": "={{ $('Get Message').item.json.id }}",
+        "contentType": "text",
+        "message": "Thanks! Invoices go to the finance team. They answer within one business day.",
+        "options": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "caf02502-6935-4805-90f8-193eddeb6539",
+      "name": "Reply in Thread",
+      "type": "n8n-nodes-base.microsoftTeams",
+      "typeVersion": 2,
+      "position": [
+        780,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "New Channel Message": {
+      "main": [
+        [
+          {
+            "node": "Get Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Message": {
+      "main": [
+        [
+          {
+            "node": "Contains Keyword?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contains Keyword?": {
+      "main": [
+        [
+          {
+            "node": "Reply in Thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

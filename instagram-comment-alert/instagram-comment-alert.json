@@ -1,0 +1,86 @@
+{
+  "name": "New Instagram comment alert in Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## New Instagram comment alert in Slack\n\n**Setup (about 20 minutes)**\n1. **Instagram Comments** (Facebook Trigger): create a **Facebook Graph App** credential (App ID + App Secret) and enter the APP ID. Object = Instagram, field = comments. Keep **Include Values** on: n8n docs say the Instagram object fails without it.\n2. Publish the workflow: n8n registers the webhook with Meta (HTTPS URL needed). The account must be a professional account and the app needs instagram_manage_comments.\n3. **Alert Team**: connect Slack and set your channel.\n\nMeta sends one entry per change. Check one real event in the Executions list before you rely on the field names in the Slack message.\n\nTemplate by AutopilotEver. Connect your own credentials before running.",
+        "height": 540,
+        "width": 600,
+        "color": 7
+      },
+      "id": "26a1fe13-ffb0-421e-92ae-d1053ad38a45",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "appId": "",
+        "object": "instagram",
+        "fields": [
+          "comments"
+        ],
+        "options": {
+          "includeValues": true
+        }
+      },
+      "id": "dcf1254c-46cb-47d4-b388-5f0f5157ad22",
+      "name": "Instagram Comments",
+      "type": "n8n-nodes-base.facebookTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "2068c12e-8a0d-4f50-ab04-11d1957aeb71"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#social",
+          "mode": "name"
+        },
+        "text": "=New Instagram comment from @{{ $json.changes?.[0]?.value?.from?.username ?? \"unknown\" }}:\n{{ $json.changes?.[0]?.value?.text ?? JSON.stringify($json.changes?.[0]?.value) }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "6570ada6-3481-4a83-b690-ab8c67df090c",
+      "name": "Alert Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        260,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Instagram Comments": {
+      "main": [
+        [
+          {
+            "node": "Alert Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
